@@ -37,21 +37,59 @@ class CheckoutService
 
                 $stock = $stocks->get((int) $product->id);
                 $quantity = (int) $item['quantity'];
+                $requestedSize = (string) ($item['size'] ?? '');
 
-                if ($stock === null || (int) $stock->quantity < $quantity) {
-                    $available = (int) ($stock?->quantity ?? 0);
-                    throw ValidationException::withMessages([
-                        'items' => "{$product->name} has only {$available} pair(s) available.",
-                    ]);
+                if ($stock === null) {
+                    throw new \RuntimeException("{$product->name} has no stock record.");
                 }
 
                 $unitPriceCents = (int) round((float) $product->variant->price * 100);
+
+                // Re-read the product while the stock row is locked so the
+                // size-stocks deduction reflects concurrently committed
+                // checkouts instead of a stale in-memory copy.
+                $product->refresh();
+
+                $sizeStocks = is_array($product->size_stocks) ? $product->size_stocks : [];
+                $normalizedRequested = self::normalizeSize($requestedSize);
+
+                $matchedSize = null;
+                if (! empty($sizeStocks)) {
+                    $matchedSize = self::matchSizeKey($sizeStocks, $product->size, $normalizedRequested);
+                }
+                if ($matchedSize === null) {
+                    throw ValidationException::withMessages([
+                        'items' => "Size {$requestedSize} is not available for {$product->name}.",
+                    ]);
+                }
+
+                $available = max(0, (int) ($sizeStocks[$matchedSize] ?? (int) $stock->quantity));
+                if ($available < $quantity) {
+                    throw ValidationException::withMessages([
+                        'items' => "{$product->name} has only {$available} pair(s) available in size {$requestedSize}.",
+                    ]);
+                }
+
+                // Decrement the matched size bucket and keep the aggregate
+                // stocks.quantity synchronized with the sum of size_stocks.
+                if (! empty($sizeStocks)) {
+                    $sizeStocks[$matchedSize] = (int) $sizeStocks[$matchedSize] - $quantity;
+                    $product->size_stocks = $sizeStocks;
+                    $product->save();
+                    $stock->quantity = array_sum(array_map('intval', $sizeStocks));
+                    $stock->save();
+                } else {
+                                    // When size_stocks is empty, checkout only decrements size_stocks pools.
+                                    // Leave stocks.quantity unchanged.
+                                }
+
                 $subtotalCents = $unitPriceCents * $quantity;
                 $totalCents += $subtotalCents;
                 $orderedItems[] = [
                     'product' => $product,
                     'stock' => $stock,
                     'quantity' => $quantity,
+                    'size' => (string) ($item['size'] ?? ''),
                     'subtotal_cents' => $subtotalCents,
                 ];
             }
@@ -275,5 +313,46 @@ class CheckoutService
     {
         return $e->getCode() === '23000'
             && Str::contains($e->getMessage(), ['orders_order_number_unique', 'order_number']);
+    }
+
+    private static function normalizeSize(string $size): string
+    {
+        $size = trim((string) $size);
+        if (stripos($size, 'US') === 0) {
+            $size = ltrim(substr($size, 2));
+        }
+        return strtoupper(str_replace(' ', '', $size));
+    }
+
+    /**
+     * Returns the size_stocks key matching the requested size, or null when
+     * the size is not offered. "US 9" and "9" normalize to the same key.
+     * When size_stocks is empty, the product's own size column is the single
+     * valid size.
+     */
+    private static function matchSizeKey(array $sizeStocks, ?string $productSize, string $normalizedRequested): ?string
+    {
+        if (! empty($sizeStocks)) {
+            foreach ($sizeStocks as $key => $quantity) {
+                if (self::normalizeSize((string) $key) === $normalizedRequested) {
+                    return $key;
+                }
+            }
+            return null;
+        }
+
+        // Product is not size-specific (no size_stocks, no size column):
+        // any requested size is accepted; availability falls back to the
+        // stocks table pool ($stock->quantity) handled by the caller.
+        if ($productSize === null || $productSize === '') {
+            return $normalizedRequested;
+        }
+
+        if ($productSize !== null && $productSize !== ''
+            && self::normalizeSize($productSize) === $normalizedRequested) {
+            return $productSize;
+        }
+
+        return null;
     }
 }

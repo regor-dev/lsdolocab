@@ -7,11 +7,11 @@ use App\Http\Requests\Product\StoreProductRequest;
 use App\Http\Requests\Product\UpdateProductRequest;
 use App\Models\Product;
 use App\Models\Stock;
+use App\Services\ImageOptimizationService;
 use App\Services\ProductService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Http\UploadedFile;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -20,7 +20,8 @@ class ProductController extends Controller
     use ServesStoredImage;
 
     public function __construct(
-        protected ProductService $productService
+        protected ProductService $productService,
+        protected ImageOptimizationService $imageService,
     ) {}
 
     public function index(Request $request): Response
@@ -52,9 +53,13 @@ class ProductController extends Controller
         $product = $this->productService->createProduct($data);
 
         if ($request->hasFile('image')) {
-            $path = $this->storeProductImage($request->file('image'));
-            if ($path) {
-                $product->update(['img' => $path]);
+            try {
+                $path = $this->imageService->store($request->file('image'), 'products');
+                if ($path) {
+                    $product->update(['img' => $path]);
+                }
+            } catch (\Throwable $e) {
+                // Image processing never blocks product creation.
             }
         }
 
@@ -102,10 +107,14 @@ class ProductController extends Controller
         $this->productService->updateProduct($product, $data);
 
         if ($hasImage) {
-            $path = $this->storeProductImage($request->file('image'));
-            if ($path) {
-                $product->update(['img' => $path]);
-                $this->deleteProductImage($oldImg);
+            try {
+                $path = $this->imageService->store($request->file('image'), 'products');
+                if ($path) {
+                    $product->update(['img' => $path]);
+                    $this->deleteProductImage($oldImg);
+                }
+            } catch (\Throwable $e) {
+                // Image processing never blocks product updates.
             }
         } elseif ($removeImage) {
             $product->update(['img' => null]);
@@ -128,61 +137,6 @@ class ProductController extends Controller
     public function showImage(Request $request, Product $product): \Illuminate\Http\Response
     {
         return $this->serveStoredImage($request, $product);
-    }
-
-    private function storeProductImage(UploadedFile $file): ?string
-    {
-        if (! function_exists('imagecreatetruecolor')) {
-            return null; // GD not available
-        }
-
-        $mime = $file->getMimeType();
-        $source = match ($mime) {
-            'image/jpeg', 'image/pjpeg' => @imagecreatefromjpeg($file->getPathname()),
-            'image/png' => @imagecreatefrompng($file->getPathname()),
-            'image/webp' => @imagecreatefromwebp($file->getPathname()),
-            default => null,
-        };
-
-        if ($source === false || $source === null) {
-            return null;
-        }
-
-        $width = imagesx($source);
-        $height = imagesy($source);
-
-        if ($width > 1200) {
-            $newHeight = (int) round($height * (1200.0 / $width));
-            $resized = imagecreatetruecolor(1200, $newHeight);
-            imagecopyresampled($resized, $source, 0, 0, 0, 0, 1200, $newHeight, $width, $height);
-            imagedestroy($source);
-            $source = $resized;
-        }
-
-        $filename = 'products/' . uniqid('product_', true) . '.webp';
-        $ok = false;
-        $bytes = '';
-
-        if (function_exists('imagewebp')) {
-            ob_start();
-            $ok = imagewebp($source, null, 85);
-            $bytes = ob_get_clean();
-        } else {
-            ob_start();
-            $ok = imagejpeg($source, null, 85);
-            $bytes = ob_get_clean();
-            $filename = str_replace('.webp', '.jpg', $filename);
-        }
-
-        imagedestroy($source);
-
-        if (! $ok || $bytes === '') {
-            return null;
-        }
-
-        Storage::disk('public')->put($filename, $bytes);
-
-        return $filename;
     }
 
     private function deleteProductImage(?string $path): void

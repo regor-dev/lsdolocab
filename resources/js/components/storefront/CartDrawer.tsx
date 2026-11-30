@@ -103,8 +103,33 @@ function readCart(userId: number | null | undefined): CartEntry[] {
     }
 }
 
+function normalizeSize(size: string): string {
+    return String(size).replace(/^US\s*/i, '');
+}
+
+function normalizeSizeStocks(
+    sizeStocks: Record<string, number> | null | undefined,
+): Record<string, number> {
+    const normalized: Record<string, number> = {};
+    if (!sizeStocks) {
+        return normalized;
+    }
+    for (const [rawSize, quantity] of Object.entries(sizeStocks)) {
+        const size = normalizeSize(rawSize);
+        normalized[size] = (normalized[size] ?? 0) + (Number(quantity) || 0);
+    }
+    return normalized;
+}
+
 function stockForSize(product: StoreProduct | undefined, size: string): number {
-    return product?.size_stocks?.[size] ?? product?.available_stock ?? 0;
+    // Strict per-size lookup: when a `size_stocks` map exists, a size missing
+    // from it (or set to 0) is genuinely unstocked — never fall back to the
+    // pooled available_stock. When no map exists at all, use the pooled total.
+    const stocks = normalizeSizeStocks(product?.size_stocks ?? null);
+    if (Object.keys(stocks).length > 0) {
+        return stocks[normalizeSize(size)] ?? 0;
+    }
+    return product?.available_stock ?? 0;
 }
 
 export default function CartDrawer({

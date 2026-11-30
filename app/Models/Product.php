@@ -56,18 +56,67 @@ class Product extends Model
 
     protected static function booted(): void
     {
-        static::saving(function (Product $product): void {
-            if (is_array($product->size_stocks)) {
-                $product->stock = array_sum($product->size_stocks);
-            }
-        });
+        // No model events that write to non-existent 'stock' column
+    }
+
+    public function getStockAttribute(): int
+    {
+        return $this->stocks->sum('quantity');
+    }
+
+    private function normalizeSize(string $size): string
+    {
+        return preg_replace('/^US\s*/i', '', trim((string) $size));
     }
 
     public function getAvailableSizesAttribute(): array
     {
-        return array_keys(
-            array_filter((array) $this->size_stocks, static fn (int $qty): bool => $qty > 0)
-        );
+        $sizes = [];
+
+        foreach (array_filter((array) $this->size_stocks, static fn (int $qty): bool => $qty > 0) as $key => $qty) {
+            $sizes[] = $this->normalizeSize((string) $key);
+        }
+
+        return array_values(array_unique($sizes));
+    }
+
+    public function getAvailableStockForSize(string $size): int
+    {
+        return max(0, $this->stockForSize($size));
+    }
+
+    public function resolvedSizeStocks(): array
+    {
+        $sizeStocks = is_array($this->size_stocks) ? $this->size_stocks : [];
+
+        if (! empty($sizeStocks)) {
+            $normalizedMap = [];
+
+            foreach ($sizeStocks as $key => $qty) {
+                $normalizedMap[$this->normalizeSize((string) $key)] = (int) $qty;
+            }
+
+            return $normalizedMap;
+        }
+
+        if ($this->size !== null && $this->size !== '') {
+            return [$this->normalizeSize((string) $this->size) => (int) ($this->stock?->quantity ?? 0)];
+        }
+
+        return [];
+    }
+
+    public function stockForSize(string $size): int
+    {
+        $sizeStocks = is_array($this->size_stocks) ? $this->size_stocks : [];
+
+        foreach ($sizeStocks as $key => $qty) {
+            if (strcasecmp((string) $key, $size) === 0) {
+                return (int) $qty;
+            }
+        }
+
+        return 0;
     }
 
     public function brand(): BelongsTo

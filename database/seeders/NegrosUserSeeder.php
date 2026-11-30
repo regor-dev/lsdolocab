@@ -16,8 +16,6 @@ class NegrosUserSeeder extends Seeder
      */
     public function run(): void
     {
-        $latitude = 10.9000;
-        $longitude = 123.0730;
         $postalCode = '6119';
 
         // Roles referenced by the accounts below (idempotent).
@@ -37,8 +35,6 @@ class NegrosUserSeeder extends Seeder
                 'address' => 'Guanzon Street, Poblacion, City of Victorias, Negros Occidental',
                 'cellphone_number' => '+639171234567',
                 'phone' => '+639171234567',
-                'latitude' => $latitude,
-                'longitude' => $longitude,
                 'billing_city' => 'Victorias',
                 'billing_postal_code' => $postalCode,
                 'billing_country' => 'Philippines',
@@ -53,8 +49,6 @@ class NegrosUserSeeder extends Seeder
                 'address' => 'Osmena Avenue, Barangay XI, City of Victorias, Negros Occidental',
                 'cellphone_number' => '+639178765432',
                 'phone' => '+639178765432',
-                'latitude' => $latitude,
-                'longitude' => $longitude,
                 'billing_city' => 'Victorias',
                 'billing_postal_code' => $postalCode,
                 'billing_country' => 'Philippines',
@@ -69,8 +63,6 @@ class NegrosUserSeeder extends Seeder
                 'address' => 'Rizal Street, Barangay VIII, City of Victorias, Negros Occidental',
                 'cellphone_number' => '+639181122334',
                 'phone' => '+639181122334',
-                'latitude' => $latitude,
-                'longitude' => $longitude,
                 'billing_city' => 'Victorias',
                 'billing_postal_code' => $postalCode,
                 'billing_country' => 'Philippines',
@@ -85,8 +77,6 @@ class NegrosUserSeeder extends Seeder
                 'address' => 'Lopez Jaena Street, Barangay XIII, City of Victorias, Negros Occidental',
                 'cellphone_number' => '+639195566778',
                 'phone' => '+639195566778',
-                'latitude' => $latitude,
-                'longitude' => $longitude,
                 'billing_name' => 'Datu Reyes',
                 'billing_address' => 'Lopez Jaena Street, Barangay XIII, City of Victorias, Negros Occidental',
                 'billing_city' => 'Victorias',

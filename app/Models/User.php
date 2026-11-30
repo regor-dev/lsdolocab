@@ -14,7 +14,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password', 'birth_date', 'age', 'address', 'cellphone_number', 'latitude', 'longitude', 'img', 'phone', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'])]
+#[Fillable(['name', 'email', 'password', 'birth_date', 'age', 'address', 'cellphone_number', 'img', 'phone', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'])]
 class User extends Authenticatable
 {
     use HasFactory, Notifiable, HasRoles;
@@ -31,8 +31,6 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'latitude' => 'decimal:7',
-            'longitude' => 'decimal:7',
         ];
     }
 
@@ -79,37 +77,52 @@ class User extends Authenticatable
 
     public function toCustomerProfile(): array
     {
-        $rawAddress = $this->billing_address ?: $this->address;
-        $address = $rawAddress;
-        $city = $this->billing_city;
+        $decoded = null;
+        $street = '';
+        $barangay = '';
+
+        // 1. Parse users.address when it is JSON with street/street_address
+        //    and barangay keys (structured data wins).
+        if (is_string($this->address)) {
+            $decoded = json_decode($this->address, true);
+            if (is_array($decoded)) {
+                $street = (string) ($decoded['street'] ?? $decoded['street_address'] ?? '');
+                $barangay = (string) ($decoded['barangay'] ?? '');
+            }
+        }
+
+        // 2. Fall back: split billing_address on the last comma,
+        //    "<street>, <barangay>", filling any missing parts.
+        if (($street === '' || $barangay === '') && filled($this->billing_address)) {
+            $raw = (string) $this->billing_address;
+            $pos = strrpos($raw, ',');
+            if ($pos !== false) {
+                if ($street === '') {
+                    $street = trim(substr($raw, 0, $pos));
+                }
+                if ($barangay === '') {
+                    $barangay = trim(substr($raw, $pos + 1));
+                }
+            }
+        }
+
+        // 3. Compose the backward-compatible combined address.
+        $address = implode(', ', array_filter([$street, $barangay], fn ($part) => $part !== ''));
+
+        $city = $this->billing_city ?: ($decoded['city'] ?? null);
         $country = $this->billing_country ?: 'Philippines';
 
-        if (is_string($rawAddress) && is_array($parsed = json_decode($rawAddress, true))
-            && isset($parsed['street'], $parsed['barangay'])) {
-            $street = (string) ($parsed['street'] ?? '');
-            $barangay = (string) ($parsed['barangay'] ?? '');
-            $parts = array_filter([$street, $barangay], fn ($part) => $part !== '');
-            if ($parts !== []) {
-                $address = implode(', ', $parts);
-            } else {
-                // Fall back to the full formatted address when street and barangay are both empty.
-                $address = implode(', ', array_filter([
-                    $parsed['street'] ?? '',
-                    $parsed['barangay'] ?? '',
-                    $parsed['city'] ?? '',
-                    $parsed['province'] ?? '',
-                    $parsed['region'] ?? '',
-                    $parsed['country'] ?? '',
-                ], fn ($part) => $part !== ''));
-            }
-            $city = $this->billing_city ?: ($parsed['city'] ?? null);
-            $country = $this->billing_country ?: ($parsed['country'] ?? 'Philippines');
+        // 4. Never leave the address blank: city, then 'Philippines'.
+        if (! filled($address)) {
+            $address = filled($city) ? (string) $city : 'Philippines';
         }
 
         return [
             'name' => $this->billing_name ?: $this->name,
             'email' => $this->email,
             'phone' => $this->cellphone_number ?: $this->phone,
+            'street' => $street,
+            'barangay' => $barangay,
             'address' => $address,
             'city' => $city,
             'postal_code' => $this->billing_postal_code

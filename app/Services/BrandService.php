@@ -35,7 +35,9 @@ class BrandService
 
     private function sanitizeBrandData(array $data): array
     {
-        if (($data['image'] ?? null) instanceof UploadedFile) {
+        if (isset($data['img'])) {
+            // Preserve the WebP path already set by the controller
+        } elseif (($data['image'] ?? null) instanceof UploadedFile) {
             $image = $data['image'];
             $data['img'] = 'data:'.$image->getMimeType().';base64,'.base64_encode($image->get());
         } elseif (in_array($data['remove_image'] ?? false, [true, 1, '1'], true)) {

@@ -35,4 +35,18 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Image optimization
+    |--------------------------------------------------------------------------
+    |
+    | Images are always stored as WebP on the public disk. AVIF is used
+    | instead when enabled here and GD supports imageavif(), with WebP
+    | as the fallback.
+    |
+    */
+
+    'image_optimization' => [
+        'avif' => env('IMAGE_OPTIMIZATION_AVIF', false),
+    ],
 ];

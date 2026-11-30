@@ -43,6 +43,9 @@ class ProfileCompletionController extends Controller
 
         if ($data) {
             // Preview flow: session data was already validated via the preview request
+            if (empty($data['billing_city'] ?? null) && ! empty($data['city'] ?? null)) {
+                $data['billing_city'] = $data['city'];
+            }
             $this->userService->completeProfile($request->user(), $data);
             $request->session()->forget('profile.complete.data');
             return to_route('shop')->with('success', 'Your profile is complete.');
@@ -50,6 +53,12 @@ class ProfileCompletionController extends Controller
 
         // Direct flow: validated via CompleteProfileRequest
         $validated = $request->validated();
+
+        // Mirror the selected Negros Island city onto billing_city so the city
+        // is persisted in its own column alongside the structured address JSON.
+        if (empty($validated['billing_city'] ?? null) && ! empty($validated['city'] ?? null)) {
+            $validated['billing_city'] = $validated['city'];
+        }
 
         $this->userService->completeProfile($request->user(), $validated);
         return to_route('shop')->with('success', 'Your profile is complete.');

@@ -26,6 +26,9 @@ class StoreStockRequest extends FormRequest
             'product_id' => ['required', 'integer', 'exists:products,id'],
             'status' => ['required', 'string', Rule::in(['in_stock', 'low_stock', 'out_of_stock'])],
             'quantity'   => ['required', 'integer', 'min:0'],
+            'size'       => ['nullable', 'string', 'max:50'],
+            'size_stocks'    => ['nullable', 'array'],
+            'size_stocks.*'  => ['integer', 'min:0'],
         ];
     }
 }

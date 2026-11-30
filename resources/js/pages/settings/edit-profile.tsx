@@ -22,7 +22,7 @@ export default function EditProfile({ auth }: { auth: SharedData['auth'] }) {
             <SettingsLayout>
                 <div className="space-y-6">
                     <HeadingSmall title="Edit profile" description="Update your account and contact details" />
-                    <ProfileForm user={auth.user} />
+                    {auth.user && <ProfileForm user={auth.user} />}
                     <Link
                         href={route('profile.edit')}
                         as="button"

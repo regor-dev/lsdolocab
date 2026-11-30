@@ -1,7 +1,84 @@
+import { type SharedData } from '@/types';
 import AppLayout from '@/layouts/app-layout';
-import { router } from '@inertiajs/react';
-import { AlertTriangle, ArrowLeft, CheckCircle2, DollarSign, Edit, Layers, Package, Tag, Warehouse } from 'lucide-react';
+import { router, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 
+import {
+    Select,
+    SelectContent,
+    SelectGroup,
+    SelectItem,
+    SelectLabel,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import {
+    AlertCircle,
+    AlertTriangle,
+    ArrowLeft,
+    CheckCircle2,
+    DollarSign,
+    Edit,
+    Layers,
+    Package,
+    ShoppingCart,
+    Tag,
+    Warehouse,
+} from 'lucide-react';
+
+const AVAILABLE_SIZES = ['5', '6', '7', '8', '9', '10', '11', '12'] as const;
+
+const cartStorageKey = (userId: number | null): string =>
+    userId ? `lsdolocab.customer-cart-${userId}` : 'lsdolocab.customer-cart';
+
+interface CartEntry {
+    product_id: number;
+    quantity: number;
+    size: string;
+}
+
+function isCartEntry(value: unknown): value is CartEntry {
+    if (typeof value !== 'object' || value === null) {
+        return false;
+    }
+
+    const entry = value as { product_id?: unknown; quantity?: unknown; size?: unknown };
+
+    return (
+        typeof entry.product_id === 'number' &&
+        Number.isInteger(entry.product_id) &&
+        typeof entry.quantity === 'number' &&
+        Number.isInteger(entry.quantity) &&
+        entry.quantity > 0 &&
+        typeof entry.size === 'string'
+    );
+}
+
+function readCart(userId: number | null): CartEntry[] {
+    if (typeof window === 'undefined') {
+        return [];
+    }
+
+    try {
+        const stored = window.localStorage.getItem(cartStorageKey(userId));
+
+        if (!stored) {
+            return [];
+        }
+
+        const value: unknown = JSON.parse(stored);
+
+        if (!Array.isArray(value)) {
+            return [];
+        }
+
+        return value.filter(isCartEntry);
+    } catch {
+        return [];
+    }
+}
+
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -47,8 +124,77 @@ interface ProductShowProps {
 }
 
 export default function ProductShow({ product }: ProductShowProps) {
+    const page = usePage<SharedData>();
+    const flash = page.props.flash ?? {};
+
     const stockQty = product.stock?.quantity ?? 0;
     const isInStock = stockQty > 0;
+
+    const { auth } = page.props;
+    const userId = auth?.user?.id ?? null;
+
+    const [selectedSize, setSelectedSize] = useState<string>(product.variant?.size ?? '');
+    const [cartQuantity, setCartQuantity] = useState(0);
+    const [addingToCart, setAddingToCart] = useState(false);
+    const [cartAdded, setCartAdded] = useState<{ size: string; quantity: number } | null>(null);
+
+    useEffect(() => {
+        setCartQuantity(
+            readCart(userId)
+                .filter((entry) => entry.product_id === product.id && entry.size === selectedSize)
+                .reduce((total, entry) => total + entry.quantity, 0),
+        );
+    }, [userId, product.id, selectedSize]);
+
+    useEffect(() => {
+        if (!cartAdded) {
+            return undefined;
+        }
+
+        const timer = setTimeout(() => setCartAdded(null), 3000);
+
+        return () => clearTimeout(timer);
+    }, [cartAdded]);
+
+    function handleAddToCart() {
+        if (!selectedSize || !isInStock) {
+            return;
+        }
+
+        setAddingToCart(true);
+
+        try {
+            const cart = readCart(userId);
+            const existing = cart.find(
+                (entry) => entry.product_id === product.id && entry.size === selectedSize,
+            );
+            const nextQuantity = Math.min((existing?.quantity ?? 0) + 1, stockQty);
+
+            const nextCart = existing
+                ? cart.map((entry) =>
+                      entry.product_id === product.id && entry.size === selectedSize
+                          ? { ...entry, quantity: nextQuantity }
+                          : entry,
+                  )
+                : [...cart, { product_id: product.id, quantity: 1, size: selectedSize }];
+
+            // localStorage.setItem is synchronous: the cart is durable under the exact
+            // key read by shop/index.tsx and checkout/index.tsx before we navigate.
+            window.localStorage.setItem(cartStorageKey(userId), JSON.stringify(nextCart));
+
+            // Notify any mounted header cart badge / shop sheet to refresh immediately.
+            window.dispatchEvent(new Event('storefront-cart-updated'));
+
+            setCartQuantity(nextQuantity);
+            setCartAdded({ size: selectedSize, quantity: nextQuantity });
+
+            router.visit('/shop?openCart=1');
+        } catch (error) {
+            console.error('Unable to add item to cart.', error);
+        } finally {
+            setAddingToCart(false);
+        }
+    }
 
     return (
         <AppLayout
@@ -86,6 +232,24 @@ export default function ProductShow({ product }: ProductShowProps) {
                         </Button>
                     </div>
                 </div>
+
+                {flash?.error && (
+                    <Alert variant="destructive">
+                        <AlertCircle className="size-4" />
+                        <AlertTitle>Error</AlertTitle>
+                        <AlertDescription>{flash.error}</AlertDescription>
+                    </Alert>
+                )}
+
+                {cartAdded && (
+                    <Alert variant="default">
+                        <CheckCircle2 className="size-4" />
+                        <AlertTitle>Added to cart</AlertTitle>
+                        <AlertDescription>
+                            {cartAdded.quantity} × {product.name} (size {cartAdded.size}) added to your cart.
+                        </AlertDescription>
+                    </Alert>
+                )}
 
                 {/* Primary Product Card */}
                 <Card className="w-full shadow-sm">
@@ -174,6 +338,60 @@ export default function ProductShow({ product }: ProductShowProps) {
                             <p className="text-foreground/90 bg-muted/10 rounded-lg border p-4 text-sm leading-relaxed whitespace-pre-wrap">
                                 {product.description || 'No detailed description provided for this product.'}
                             </p>
+                        </div>
+
+                        {/* Add to Cart */}
+                        <div className="bg-muted/50 rounded-lg border p-4">
+                            <div className="space-y-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                                    <div className="flex items-center gap-2">
+                                        <p className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+                                            Size
+                                        </p>
+                                        <span className="text-xs font-semibold">
+                                            {isInStock ? `${stockQty} in stock` : 'Out of stock'}
+                                        </span>
+                                    </div>
+                                    <Select
+                                        value={selectedSize}
+                                        onValueChange={(value) => setSelectedSize(value ?? '')}
+                                        disabled={!isInStock}
+                                    >
+                                        <SelectTrigger className="w-[160px]">
+                                            <SelectValue placeholder="Select size" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectGroup>
+                                                <SelectLabel>Size</SelectLabel>
+                                                {AVAILABLE_SIZES.map((size) => (
+                                                    <SelectItem key={size} value={size}>
+                                                        {size}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectGroup>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <Button
+                                    type="button"
+                                    disabled={!selectedSize || !isInStock || addingToCart}
+                                    className="w-full sm:w-auto"
+                                    onClick={handleAddToCart}
+                                >
+                                    {addingToCart ? (
+                                        'Adding…'
+                                    ) : (
+                                        <>
+                                            <ShoppingCart className="mr-2 size-4" /> Add to Cart
+                                        </>
+                                    )}
+                                </Button>
+                                {cartQuantity > 0 && (
+                                    <p className="text-xs text-muted-foreground">
+                                        {cartQuantity} × {selectedSize} in cart
+                                    </p>
+                                )}
+                            </div>
                         </div>
                     </CardContent>
 

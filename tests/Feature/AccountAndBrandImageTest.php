@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\ActsAsAdmin;
 use Tests\TestCase;
 
@@ -37,7 +38,9 @@ class AccountAndBrandImageTest extends TestCase
         ])->assertRedirect('/admin/user');
 
         $user = User::query()->where('email', 'new-user@example.com')->firstOrFail();
-        $this->assertStringStartsWith('data:image/png;base64,', $user->img);
+        $this->assertStringStartsWith('avatars/', $user->img);
+        $this->assertStringEndsWith('.webp', $user->img);
+        $this->assertTrue(Storage::disk('public')->exists($user->img));
     }
 
     public function test_a_brand_image_is_validated_and_stored_in_the_brands_table(): void
@@ -46,12 +49,14 @@ class AccountAndBrandImageTest extends TestCase
 
         $this->post('/admin/brand', [
             'brand_name' => '  <b>Example Brand</b>  ',
-            'image' => $this->pngFile(),
+            'logo' => $this->pngFile(),
         ])->assertRedirect('/admin/brand');
 
         $brand = Brand::query()->firstOrFail();
         $this->assertSame('Example Brand', $brand->brand_name);
-        $this->assertStringStartsWith('data:image/png;base64,', $brand->img);
+        $this->assertStringStartsWith('brands/', $brand->img);
+        $this->assertStringEndsWith('.webp', $brand->img);
+        $this->assertTrue(Storage::disk('public')->exists($brand->img));
     }
 
     public function test_an_invalid_brand_image_is_rejected(): void
@@ -60,8 +65,8 @@ class AccountAndBrandImageTest extends TestCase
 
         $this->post('/admin/brand', [
             'brand_name' => 'Invalid Image Brand',
-            'image' => UploadedFile::fake()->createWithContent('not-an-image.png', 'not an image'),
-        ])->assertSessionHasErrors('image');
+            'logo' => UploadedFile::fake()->createWithContent('not-an-image.txt', 'not an image'),
+        ])->assertSessionHasErrors('logo');
 
         $this->assertDatabaseCount('brands', 0);
     }
@@ -103,9 +108,14 @@ class AccountAndBrandImageTest extends TestCase
 
     private function pngFile(): UploadedFile
     {
-        return UploadedFile::fake()->createWithContent(
-            'image.png',
-            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'),
-        );
+        $im = imagecreatetruecolor(64, 64);
+        $white = imagecolorallocate($im, 255, 255, 255);
+        imagefilledrectangle($im, 0, 0, 63, 63, $white);
+        ob_start();
+        imagepng($im);
+        $contents = ob_get_clean();
+        imagedestroy($im);
+
+        return UploadedFile::fake()->createWithContent('image.png', $contents);
     }
 }

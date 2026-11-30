@@ -7,6 +7,7 @@ use App\Http\Requests\Brand\StoreBrandRequest;
 use App\Http\Requests\Brand\UpdateBrandRequest;
 use App\Models\Brand;
 use App\Services\BrandService;
+use App\Services\ImageOptimizationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -17,7 +18,10 @@ class BrandController extends Controller
 {
     use ServesStoredImage;
 
-    public function __construct(private BrandService $brandService) {}
+    public function __construct(
+        protected BrandService $brandService,
+        protected ImageOptimizationService $imageService,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -38,9 +42,20 @@ class BrandController extends Controller
     {
         $validated = $request->validated();
 
-        if ($request->hasFile('logo')) {
-            $validated['img'] = Storage::disk('public')->store('brands', 'public');
+        $file = $request->file('logo') ?? $request->file('image');
+
+        if ($file) {
+            $request->validate([
+                'logo' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:2048'],
+            ]);
+            try {
+                $validated['img'] = $this->imageService->store($file, 'brands');
+            } catch (\Throwable $e) {
+                // Image processing never blocks brand creation.
+            }
         }
+
+        unset($validated['image'], $validated['logo']);
 
         $this->brandService->createBrand($validated);
 
@@ -65,13 +80,30 @@ class BrandController extends Controller
     {
         $validated = $request->validated();
 
-        if ($request->hasFile('logo')) {
+        $file = $request->file('logo') ?? $request->file('image');
+
+        if ($file) {
+            $request->validate([
+                'logo' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:2048'],
+            ]);
+            try {
+                if ($brand->img) {
+                    Storage::disk('public')->delete($brand->img);
+                }
+
+                $validated['img'] = $this->imageService->store($file, 'brands');
+            } catch (\Throwable $e) {
+                // Image processing never blocks brand updates.
+            }
+        } elseif ($request->boolean('remove_image')) {
             if ($brand->img) {
                 Storage::disk('public')->delete($brand->img);
             }
 
-            $validated['img'] = Storage::disk('public')->store('brands', 'public');
+            $validated['img'] = null;
         }
+
+        unset($validated['image'], $validated['logo'], $validated['remove_image']);
 
         $this->brandService->updateBrand($brand, $validated);
 

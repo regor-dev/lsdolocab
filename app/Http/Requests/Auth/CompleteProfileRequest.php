@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Services\Location\PhilippineLocationService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -35,6 +36,25 @@ class CompleteProfileRequest extends FormRequest
             }
 
             $this->merge([$field => $normalized]);
+        }
+
+        // Normalize the postal code: back-fill it from the selected Negros
+        // Island city when it is submitted empty (e.g. "City of Victorias" ->
+        // "6119", "Manapla" -> "6120"), and expose it as billing_postal_code so
+        // UserService::completeProfile persists it on the customer profile.
+        $postalCode = $this->input('postal_code');
+        $city = $this->input('city');
+
+        if ((! is_string($postalCode) || $postalCode === '')
+            && is_string($city) && $city !== '') {
+            $postalCode = app(PhilippineLocationService::class)->resolveZipCode($city);
+        }
+
+        if ($postalCode !== null && $postalCode !== '') {
+            $this->merge([
+                'postal_code' => $postalCode,
+                'billing_postal_code' => $postalCode,
+            ]);
         }
     }
 
@@ -97,20 +117,19 @@ class CompleteProfileRequest extends FormRequest
                     'Zamboanguita',
                 ]),
             ],
+            'barangay' => ['nullable', 'string', 'max:100'],
+            'street' => ['nullable', 'string', 'max:255'],
             'cellphone_number' => array_merge(['required', 'string', 'max:20'], [
                 'regex:/^\+639\d{9}$/',
                 Rule::unique('users', 'cellphone_number')->ignore($user?->id),
             ]),
             'phone' => $phoneRules,
             'postal_code' => ['nullable', 'string', 'max:30'],
+            'billing_postal_code' => ['nullable', 'string', 'max:30'],
             'province' => ['nullable', 'string', Rule::in(['Negros Occidental', 'Negros Oriental'])],
             // Province/city/barangay/street/zip_code arrive nested inside the
             // `address` JSON posted by complete-profile.tsx, never as top-level
-            // fields, so they cannot be required here. Coordinate bounds cover
-            // the Philippines (the map picker still confines pin selection to
-            // Negros Island bounds).
-            'latitude' => ['required', 'numeric', 'between:4,22'],
-            'longitude' => ['required', 'numeric', 'between:115,128'],
+            // fields, so they cannot be required here.
         ];
     }
 

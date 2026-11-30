@@ -30,8 +30,6 @@ class UpdateUserLocationAndProfileAction
             $user->city = $data['city'] ?? $user->city;
             $user->barangay = $data['barangay'] ?? $user->barangay;
             $user->street = $data['street'] ?? $user->street;
-            $user->latitude = $data['latitude'] ?? $user->latitude;
-            $user->longitude = $data['longitude'] ?? $user->longitude;
             $user->profile_completed = true;
 
             $user->save();
@@ -48,8 +46,8 @@ class UpdateUserLocationAndProfileAction
                     ['label' => 'Home'],
                     [
                         'address_line' => $addressLine,
-                        'latitude' => $user->latitude,
-                        'longitude' => $user->longitude,
+                        'latitude' => $data['latitude'] ?? null,
+                        'longitude' => $data['longitude'] ?? null,
                         'is_default' => true,
                     ],
                 );

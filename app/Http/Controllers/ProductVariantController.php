@@ -35,7 +35,7 @@ class ProductVariantController extends CrudResourceController
 
     protected function hiddenUiRedirect(): ?string
     {
-        return '/product';
+        return route('product.index');
     }
 
     protected function fields(): array

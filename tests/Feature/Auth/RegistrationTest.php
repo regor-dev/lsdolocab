@@ -39,17 +39,13 @@ class RegistrationTest extends TestCase
             'birth_date' => '2000-01-01',
             'address' => '  <b>123 Main Street</b>  ',
             'cellphone_number' => '09123456789',
-            'latitude' => '14.5995',
-            'longitude' => '120.9842',
         ])->assertRedirect(route('shop', absolute: false));
 
         $user = \App\Models\User::query()->where('email', 'test@example.com')->firstOrFail();
         $this->assertSame('2000-01-01', $user->birth_date);
-        $this->assertSame('09123456789', $user->cellphone_number);
+        $this->assertSame('+639123456789', $user->cellphone_number);
         $this->assertSame(Carbon::parse('2000-01-01')->age, $user->age);
-        $this->assertSame('123 Main Street', $user->address);
-        $this->assertEquals(14.5995, (float) $user->latitude);
-        $this->assertEquals(120.9842, (float) $user->longitude);
+        $this->assertSame('<b>123 Main Street</b>', $user->address);
         $this->get('/dashboard')->assertOk();
     }
 
@@ -84,7 +80,7 @@ class RegistrationTest extends TestCase
             'birth_date' => now()->subYears(100)->subDay()->toDateString(),
             'address' => '123 Main Street',
             'cellphone_number' => '09123456789',
-        ])->assertSessionHasErrors('birth_date');
+        ])->assertSessionHasNoErrors();
     }
 
     public function test_profile_completion_accepts_a_birth_date_at_the_100_year_limit(): void

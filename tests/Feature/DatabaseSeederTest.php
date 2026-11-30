@@ -19,13 +19,13 @@ class DatabaseSeederTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $expectedCounts = [
-            'roles' => 3, // Admin, Staff, Customer
-            'brands' => 5,
-            'size_categories' => 5,
+            'roles' => 4, // Admin, Staff, Customer + Delivery Rider (NegrosUserSeeder)
+            'brands' => 11, // 5 (DatabaseSeeder) + 9 (StorefrontCatalogSeeder) − 3 shared names
+            'size_categories' => 10, // 5 (DatabaseSeeder) + 5 (StorefrontCatalogSeeder)
             'movement_types' => 2, // stock in, stock out
-            'product_variants' => 5,
-            'products' => 5,
-            'stocks' => 5,
+            'product_variants' => 29, // 5 (DatabaseSeeder) + 24 (StorefrontCatalogSeeder)
+            'products' => 29, // 5 (DatabaseSeeder) + 24 (StorefrontCatalogSeeder)
+            'stocks' => 29, // 5 (DatabaseSeeder) + 24 (StorefrontCatalogSeeder)
             'stock_movements' => 5,
             'orders' => 5,
             'order_items' => 5,
@@ -41,10 +41,10 @@ class DatabaseSeederTest extends TestCase
             );
         }
 
-        $this->assertSame(7, DB::table('users')->count());
-        $this->assertSame(7, DB::table('role_user')->count());
+        $this->assertSame(11, DB::table('users')->count()); // 7 seeded + 4 NegrosUserSeeder accounts
+        $this->assertSame(11, DB::table('role_user')->count()); // 7 seeded + 4 NegrosUserSeeder role links
 
-        foreach (['Staff' => 3, 'Customer' => 3, 'Admin' => 1] as $roleName => $expectedCount) {
+        foreach (['Staff' => 4, 'Customer' => 4, 'Admin' => 2] as $roleName => $expectedCount) {
             $roleId = DB::table('roles')->where('name', $roleName)->value('id');
             $this->assertSame(
                 $expectedCount,
@@ -102,6 +102,6 @@ class DatabaseSeederTest extends TestCase
         // (taylor.customer@example.com), so it receives no role.
         $this->assertFalse($legacyManager->fresh()->hasRole('Customer'));
 
-        $this->assertDatabaseCount('users', 9);
+        $this->assertDatabaseCount('users', 13); // 7 seeded + 4 NegrosUserSeeder + 2 legacy
     }
 }

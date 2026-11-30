@@ -56,7 +56,18 @@ class CheckoutController extends Controller
             $size = (string) ($item['size'] ?? '');
             $quantity = (int) $item['quantity'];
             $sizeStocks = is_array($product->size_stocks) ? $product->size_stocks : [];
-            $available = (int) ($sizeStocks[$size] ?? 0);
+
+            if (! empty($sizeStocks)) {
+                // Per-size stock: only the purchased size is decremented. Size
+                // keys may be stored as "US 9" while the cart sends "9" (or the
+                // other way around), so match on the normalized size too. Sizes
+                // with no matching entry resolve to zero stock and are blocked.
+                $stockKey = $this->matchSizeStockKey($sizeStocks, $size);
+                $available = max(0, (int) ($sizeStocks[$stockKey] ?? 0));
+            } else {
+                // Fall back to the stocks table sum when size_stocks is empty.
+                $available = (int) $product->stocks()->sum('quantity');
+            }
 
             if ($available < $quantity) {
                 throw ValidationException::withMessages([
@@ -64,15 +75,45 @@ class CheckoutController extends Controller
                 ]);
             }
 
-            $sizeStocks[$size] = $available - $quantity;
-            $product->size_stocks = $sizeStocks;
-            $product->save();
+            if (! empty($sizeStocks)) {
+                $sizeStocks[$stockKey] = $available - $quantity;
+                $product->size_stocks = $sizeStocks;
+                $product->save();
+            }
         }
     }
 
     public function success(Request $request): Response
     {
         return Inertia::render('checkout/success');
+    }
+
+    /**
+     * Find the size_stocks entry matching the requested size. The raw key is
+     * matched first; otherwise keys are compared after normalization so "9"
+     * matches "US 9" and vice versa. Returns the requested size itself when
+     * no entry matches, which resolves to zero available stock.
+     */
+    private function matchSizeStockKey(array $sizeStocks, string $size): string
+    {
+        if (isset($sizeStocks[$size])) {
+            return $size;
+        }
+
+        $normalized = $this->normalizeSize($size);
+
+        foreach ($sizeStocks as $key => $quantity) {
+            if ($this->normalizeSize((string) $key) === $normalized) {
+                return $key;
+            }
+        }
+
+        return $size;
+    }
+
+    private function normalizeSize(string $size): string
+    {
+        return strtoupper(trim(str_ireplace('US', '', $size)));
     }
 
     public function show(Request $request): Response

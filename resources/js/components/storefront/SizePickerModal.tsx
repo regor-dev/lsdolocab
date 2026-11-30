@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/button';
 import { addToCart } from '@/lib/storefrontCart';
+import { type SharedData } from '@/types';
 import {
     Dialog,
     DialogContent,
@@ -9,12 +10,11 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { Minus, Package, Plus, ShoppingCart, Truck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-const US_SIZES = ['7', '8', '9', '10', '11', '12'] as const;
-type UsSize = (typeof US_SIZES)[number];
+const DEFAULT_SIZES = ['7', '8', '9', '10', '11', '12'] as const;
 
 export interface SizePickerProduct {
     id: number | string;
@@ -25,11 +25,16 @@ export interface SizePickerProduct {
     image_url: string | null;
     /**
      * Stock keyed by US size, e.g. `{ '7': 3, '9': 0 }` (backend sends `size_stocks`).
-     * When null or empty, `stock` is distributed across US sizes 7-12.
+     * When present, this map is authoritative: sizes missing from it (or set to 0)
+     * are unstocked and are never assigned fabricated per-size numbers.
      */
     size_stocks?: Record<string, number> | null;
-    /** Total units on hand; used to split per-size stock when `size_stocks` is absent. */
-    stock?: number;
+    /**
+     * Single size/stock pair used ONLY when `size_stocks` is empty or absent,
+     * e.g. `{ size: '9', stock: 3 }`. Never synthesized from a pooled total.
+     */
+    size?: string | null;
+    stock?: number | null;
     available_stock?: number;
 }
 
@@ -40,34 +45,35 @@ export interface SizePickerModalProps {
     onClose: () => void;
 }
 
-function stockForSize(
-    sizeStock: Record<string, number>,
-    availableStock: number | undefined,
-    size: UsSize,
-): number {
-    return sizeStock[size] ?? availableStock ?? 0;
+const normalizeSize = (s: string) => String(s ?? '').replace(/^US\s*/i, '').trim();
+
+function normalizeSizeStocks(
+    sizeStocks: Record<string, number> | null | undefined,
+): Record<string, number> {
+    const normalized: Record<string, number> = {};
+    if (!sizeStocks) {
+        return normalized;
+    }
+    for (const [rawSize, quantity] of Object.entries(sizeStocks)) {
+        const size = normalizeSize(rawSize);
+        normalized[size] = (normalized[size] ?? 0) + (Number(quantity) || 0);
+    }
+    return normalized;
 }
 
-/**
- * Distributes a total stock count across the US sizes so every size pill shows
- * an exact remaining stock count instead of sharing one pooled number.
- */
-function distributeStock(total: number): Record<UsSize, number> {
-    const counts: Record<UsSize, number> = {
-        '7': 0,
-        '8': 0,
-        '9': 0,
-        '10': 0,
-        '11': 0,
-        '12': 0,
-    };
-    const qty = Math.max(0, Math.trunc(total));
-    const base = Math.floor(qty / US_SIZES.length);
-    const remainder = qty % US_SIZES.length;
-    US_SIZES.forEach((size, index) => {
-        counts[size] = base + (index < remainder ? 1 : 0);
+function getAvailableSizes(sizeStock: Record<string, number>): string[] {
+    const sizes = new Set<string>();
+    // Always include default sizes
+    DEFAULT_SIZES.forEach((s) => sizes.add(s));
+    // Add size 6 if in stock
+    if ((sizeStock['6'] ?? 0) > 0) sizes.add('6');
+    // Add half sizes if in stock
+    const halfSizes = ['7.5', '8.5', '9.5', '10.5'];
+    halfSizes.forEach((s) => {
+        if ((sizeStock[s] ?? 0) > 0) sizes.add(s);
     });
-    return counts;
+    // Sort numerically
+    return Array.from(sizes).sort((a, b) => parseFloat(a) - parseFloat(b));
 }
 
 export default function SizePickerModal({
@@ -76,27 +82,53 @@ export default function SizePickerModal({
     mode,
     onClose,
 }: SizePickerModalProps) {
-    const sizeStock = useMemo(() => {
-        const explicit = product.size_stocks ?? {};
-        if (Object.keys(explicit).length > 0) {
-            return explicit;
-        }
-        return distributeStock(product.stock ?? product.available_stock ?? 0);
-    }, [product.size_stocks, product.stock, product.available_stock]);
+    const { auth } = usePage<SharedData>().props;
+    const userId = auth?.user?.id ?? null;
+
+    const sizeStock = useMemo(
+        () => normalizeSizeStocks(product.size_stocks ?? null),
+        [product.size_stocks],
+    );
     const availableStock = product.available_stock;
-    const [selectedSize, setSelectedSize] = useState<UsSize>('7');
+
+    const stockForSize = useCallback(
+        (size: string): number => {
+            const key = normalizeSize(size);
+            // `size_stocks` is authoritative when present: a size missing from it
+            // (or set to 0) is unstocked — never fall back to a pooled total.
+            if (Object.keys(sizeStock).length > 0) {
+                return Number(sizeStock[key] ?? 0) || 0;
+            }
+            // No per-size map: honor only the product's own size/stock pair.
+            const productSize =
+                product.size != null ? normalizeSize(String(product.size)) : null;
+            if (productSize && productSize === key) {
+                return Number(product.stock ?? availableStock ?? 0) || 0;
+            }
+            return 0;
+        },
+        [sizeStock, product.size, product.stock, availableStock],
+    );
+
+    const availableSizes = useMemo(
+        () => getAvailableSizes(sizeStock),
+        [sizeStock],
+    );
+
+    const [selectedSize, setSelectedSize] = useState<string>(() => {
+        const firstAvailable = availableSizes.find((size) => stockForSize(size) > 0);
+        return firstAvailable ?? availableSizes[0] ?? '7';
+    });
     const [quantity, setQuantity] = useState(1);
     const [imageFailed, setImageFailed] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-    const selectedStock = stockForSize(sizeStock, availableStock, selectedSize);
+    const selectedStock = stockForSize(selectedSize);
 
     useEffect(() => {
-        const firstAvailable = US_SIZES.find(
-            (size) => stockForSize(sizeStock, availableStock, size) > 0,
-        );
-        setSelectedSize(firstAvailable ?? US_SIZES[0]);
+        const firstAvailable = availableSizes.find((size) => stockForSize(size) > 0);
+        setSelectedSize(firstAvailable ?? availableSizes[0] ?? '7');
         setQuantity(1);
-    }, [product.id, availableStock, sizeStock]);
+    }, [product.id, stockForSize, availableSizes]);
 
     useEffect(() => {
         if (!open) {
@@ -104,8 +136,8 @@ export default function SizePickerModal({
         }
     }, [open]);
 
-    function selectSize(size: UsSize): void {
-        const stock = stockForSize(sizeStock, availableStock, size);
+    function selectSize(size: string): void {
+        const stock = stockForSize(size);
         setSelectedSize(size);
         setQuantity((current) => (stock > 0 ? Math.min(Math.max(current, 1), stock) : 1));
     }
@@ -122,8 +154,9 @@ export default function SizePickerModal({
         addToCart(
             { id: Number(product.id), available_stock: selectedStock, size: selectedSize },
             quantity,
+            userId,
         );
-    }, [product.id, selectedStock, selectedSize, quantity]);
+    }, [product.id, selectedStock, selectedSize, quantity, userId]);
 
     const handleAddToCart = useCallback(() => {
         if (submitting || selectedStock < 1) return;
@@ -204,8 +237,8 @@ export default function SizePickerModal({
                             Size (US)
                         </p>
                         <div className="grid grid-cols-6 gap-2">
-                            {US_SIZES.map((size) => {
-                                const sizeStockCount = stockForSize(sizeStock, availableStock, size);
+                            {availableSizes.map((size) => {
+                                const sizeStockCount = stockForSize(size);
                                 return (
                                     <Button
                                         key={size}
@@ -213,6 +246,7 @@ export default function SizePickerModal({
                                         size="sm"
                                         variant={selectedSize === size ? 'default' : 'outline'}
                                         disabled={sizeStockCount < 1 || submitting}
+                                        className={sizeStockCount < 1 ? 'opacity-40 cursor-not-allowed' : ''}
                                         onClick={() => selectSize(size)}
                                         aria-pressed={selectedSize === size}
                                         aria-label={`Size ${size} US — ${sizeStockCount < 1 ? 'out of stock' : `${sizeStockCount} pairs left`}`}

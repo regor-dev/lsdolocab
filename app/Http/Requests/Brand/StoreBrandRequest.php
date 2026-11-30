@@ -31,7 +31,7 @@ class StoreBrandRequest extends FormRequest
     {
         return [
             'brand_name' => ['required', 'string', 'max:50', 'unique:brands,brand_name'],
-            'logo' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,svg', 'max:2048'],
+            'image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:2048'],
         ];
     }
 }

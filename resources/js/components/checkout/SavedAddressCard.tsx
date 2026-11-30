@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { lookupZipCode } from '@/lib/psgc-lookup';
 import { Edit, MapPin, Save } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
@@ -95,33 +96,6 @@ export const zipCodes: Record<string, string> = {
     'Mati City': '8200',
 };
 
-function cityKey(key: string): string {
-    return key.toLowerCase().replace(/\s*city\s*$/i, '').trim();
-}
-
-/**
- * Look up a PHLPost zip code for a city. Matches the exact key first, then any
- * key whose trailing " city" segment is stripped, both case-insensitively.
- */
-export function lookupZipCode(city: string, codes: Record<string, string> = zipCodes): string | undefined {
-    const normalized = city.trim();
-    if (!normalized) return undefined;
-
-    const lower = normalized.toLowerCase();
-
-    // 1. Exact key match (case-insensitive)
-    for (const [key, zip] of Object.entries(codes)) {
-        if (key.toLowerCase() === lower) return zip;
-    }
-
-    // 2. Key with trailing " city" stripped (case-insensitive)
-    for (const [key, zip] of Object.entries(codes)) {
-        if (cityKey(key) === lower) return zip;
-    }
-
-    return undefined;
-}
-
 interface SavedAddressCardProps {
     billing: BillingAddress;
     onChange: (field: keyof BillingAddress, value: string) => void;
@@ -192,7 +166,7 @@ export default function SavedAddressCard({ billing, onChange, errors }: SavedAdd
         (value: string) => {
             onChange('city', value);
             if (postalCodeManuallyEdited.current) return;
-            const zip = lookupZipCode(value);
+            const zip = lookupZipCode(value, zipCodes);
             if (zip) onChange('postal_code', zip);
         },
         [onChange],

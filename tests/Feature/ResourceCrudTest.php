@@ -41,10 +41,10 @@ class ResourceCrudTest extends TestCase
         }
 
         foreach ([
-            'productvariant' => '/product',
-            'sizecategory' => '/product',
-            'stockmovement' => '/stock',
-            'movementtype' => '/stock',
+            'productvariant' => '/admin/product',
+            'sizecategory' => '/admin/product',
+            'stockmovement' => '/admin/stock',
+            'movementtype' => '/admin/stock',
         ] as $resource => $fallback) {
             $this->get("/admin/{$resource}")->assertRedirect($fallback);
             $this->get("/admin/{$resource}/create")->assertRedirect($fallback);
@@ -63,7 +63,7 @@ class ResourceCrudTest extends TestCase
             'order_date' => '2026-11-16',
             'status' => 'pending',
             'total' => 99999,
-        ])->assertRedirect('/order')->assertSessionHasNoErrors();
+        ])->assertRedirect('/admin/orders')->assertSessionHasNoErrors();
 
         $order = Order::query()->where('order_number', 'ORD-SECURE-001')->firstOrFail();
         $this->assertSame('Alice Customer', $order->customer_name);
@@ -89,7 +89,7 @@ class ResourceCrudTest extends TestCase
         $this->actingAsAdmin();
 
         $this->post('/admin/role', ['role_name' => '<b>Cashier</b>'])
-            ->assertRedirect('/role')
+            ->assertRedirect('/admin/role')
             ->assertSessionHasNoErrors();
 
         $role = Role::query()->where('name', 'Cashier')->firstOrFail();
@@ -100,10 +100,10 @@ class ResourceCrudTest extends TestCase
             ->where('roles.1.role_name', 'Cashier'));
 
         $this->put('/admin/role/'.$role->id, ['role_name' => 'Cashier'])
-            ->assertRedirect('/role')
+            ->assertRedirect('/admin/role')
             ->assertSessionHasNoErrors();
         $this->post('/admin/role', ['role_name' => 'Cashier'])->assertSessionHasErrors(['role_name']);
-        $this->delete('/admin/role/'.$role->id)->assertRedirect('/role');
+        $this->delete('/admin/role/'.$role->id)->assertRedirect('/admin/role');
         $this->assertDatabaseMissing('roles', ['id' => $role->id]);
     }
 
@@ -143,10 +143,10 @@ class ResourceCrudTest extends TestCase
             'product_id' => $product->id,
             'movement_id' => $stockOut->id,
             'quantity_change' => 2,
-        ])->assertRedirect('/stockmovement')->assertSessionHasNoErrors();
+        ])->assertRedirect('/admin/stockmovement')->assertSessionHasNoErrors();
         $this->assertSame(3, $stock->fresh()->quantity);
 
-        $this->delete('/admin/stockmovement/'.$movement->id)->assertRedirect('/stockmovement');
+        $this->delete('/admin/stockmovement/'.$movement->id)->assertRedirect('/admin/stockmovement');
         $this->assertSame(5, $stock->fresh()->quantity);
 
         $this->post('/stock-movements', [

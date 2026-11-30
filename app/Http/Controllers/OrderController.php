@@ -44,6 +44,11 @@ class OrderController extends CrudResourceController
         return 'order';
     }
 
+    protected function indexUrl(): string
+    {
+        return route('orders.index');
+    }
+
     protected function resourceTitle(): string
     {
         return 'Orders';
@@ -94,14 +99,9 @@ class OrderController extends CrudResourceController
 
     protected function validationRules(?Model $record): array
     {
-        $uniqueOrderNumber = Rule::unique('orders', 'order_number');
-        if ($record !== null) {
-            $uniqueOrderNumber->ignore($record->getKey());
-        }
-
         return [
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
-            'order_number' => ['required', 'string', 'max:100', $uniqueOrderNumber],
+            'order_number' => ['required', 'string', 'max:100', Rule::unique('orders', 'order_number')->ignore($record?->getKey())],
             'customer_name' => ['required', 'string', 'max:255'],
             'customer_email' => ['nullable', 'email', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:30'],
@@ -276,29 +276,20 @@ class OrderController extends CrudResourceController
         $previousStatus = strtolower((string) $order->status);
         $newStatus = strtolower($validated['status']);
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($order, $validated, $previousStatus, $newStatus, $request) {
-            $order->update([
-                'order_number' => $validated['order_number'],
-                'customer_name' => $validated['customer_name'],
-                'customer_email' => $validated['customer_email'] ?? $order->customer_email,
-                'status' => $newStatus,
-            ]);
-
-            if ($previousStatus !== $newStatus) {
-                $firstItem = $order->orderItems()->first();
-                $latestStockMovementId = $firstItem
-                    ? \App\Models\StockMovement::where('product_id', $firstItem->product_id)->latest('id')->value('id')
-                    : null;
-
-                \App\Models\OrderLog::create([
-                    'order_id' => $order->id,
-                    'order_item_id' => $firstItem?->id,
-                    'stock_movement_id' => $latestStockMovementId,
-                    'user_id' => $request->user()?->id,
-                    'action' => "Status changed from {$previousStatus} to {$newStatus}",
-                ]);
+        if ($previousStatus !== $newStatus) {
+            if ($newStatus === 'cancelled') {
+                $this->orderService->cancelOrder($order);
+            } else {
+                $data = new UpdateOrderStatusData(['status' => $newStatus]);
+                $this->updateOrderStatusAction->execute($order, $data);
             }
-        });
+        }
+
+        $order->update([
+            'order_number' => $validated['order_number'],
+            'customer_name' => $validated['customer_name'],
+            'customer_email' => $validated['customer_email'] ?? $order->customer_email,
+        ]);
 
         return back()->with('success', 'Order updated successfully.');
     }

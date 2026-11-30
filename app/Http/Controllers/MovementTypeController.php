@@ -25,7 +25,7 @@ class MovementTypeController extends CrudResourceController
 
     protected function hiddenUiRedirect(): ?string
     {
-        return '/stock';
+        return route('stock.index');
     }
 
     protected function fields(): array

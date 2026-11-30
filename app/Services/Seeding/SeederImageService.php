@@ -2,14 +2,17 @@
 
 namespace App\Services\Seeding;
 
+use App\Services\ImageOptimizationService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
 class SeederImageService
 {
+    public function __construct(protected ImageOptimizationService $imageService) {}
+
     public function fetchAndStoreProductImage(string $query, string $slug, string $directory = 'products'): string
     {
-        $path = "{$directory}/{$slug}.jpg";
+        $path = "{$directory}/{$slug}.webp";
 
         if (Storage::disk('public')->exists($path)) {
             return $path;
@@ -22,15 +25,23 @@ class SeederImageService
 
         $bytes = $this->downloadImage($query);
 
-        if (is_string($bytes) && strlen($bytes) > 0) {
-            Storage::disk('public')->put($path, $bytes);
-            return $path;
+        if (! is_string($bytes) || strlen($bytes) === 0) {
+            // Completely offline: always leave a valid local fallback image behind.
+            $bytes = $this->generateFallbackImage($query);
         }
 
-        // Completely offline: always leave a valid local fallback image behind.
-        Storage::disk('public')->put($path, $this->generateFallbackImage($query));
+        try {
+            return $this->imageService->storeAsWebp($bytes, $directory, ['filename' => $slug]);
+        } catch (\Throwable $e) {
+            // GD cannot encode the result (for example an SVG without GD SVG
+            // support): keep the raw bytes so seeding never fails.
+            $extension = str_starts_with($bytes, '<svg') ? 'svg' : 'dat';
+            $fallbackPath = "{$directory}/{$slug}.{$extension}";
+            Storage::disk('public')->put($fallbackPath, $bytes);
 
-        return $path;
+            return $fallbackPath;
+        }
+
     }
 
     private function downloadImage(string $query): ?string

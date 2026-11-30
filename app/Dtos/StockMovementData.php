@@ -8,5 +8,6 @@ class StockMovementData
         public int $product_id,
         public int $movement_id,
         public int $quantity_change,
+        public ?string $size = null,
     ) {}
 }

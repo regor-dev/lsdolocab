@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
-#[Fillable(['product_id', 'movement_id', 'quantity_change', 'user_id'])]
+#[Fillable(['product_id', 'movement_id', 'quantity_change', 'user_id', 'size', 'status', 'approved_by', 'approved_at'])]
 class StockMovement extends Model
 {
     /** @use HasFactory<\Database\Factories\StockMovementFactory> */

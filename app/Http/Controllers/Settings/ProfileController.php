@@ -82,13 +82,74 @@ class ProfileController extends Controller
             }
         }
 
+        // Merge any submitted delivery-address fields (street, barangay, city,
+        // postal_code, country) into the existing users.address JSON so a
+        // partial address update persists instead of replacing the stored
+        // address, and compose billing_address from street / barangay.
+        if (array_key_exists('street', $validated)
+            || array_key_exists('barangay', $validated)
+            || array_key_exists('city', $validated)
+            || array_key_exists('postal_code', $validated)
+            || array_key_exists('country', $validated)) {
+            $street = $validated['street'] ?? null;
+            $barangay = $validated['barangay'] ?? null;
+            $city = $validated['city'] ?? null;
+            $postalCode = $validated['postal_code'] ?? null;
+            $country = $validated['country'] ?? null;
+
+            $parts = array_filter([$street, $barangay], fn ($part) => is_string($part) && $part !== '');
+            if ($parts !== []) {
+                $validated['billing_address'] = implode(', ', $parts);
+            }
+
+            $decodedAddress = [];
+            $addressRaw = $validated['address'] ?? $request->user()->address;
+            if (is_string($addressRaw) && $addressRaw !== '') {
+                $decoded = json_decode($addressRaw, true);
+                if (is_array($decoded)) {
+                    $decodedAddress = $decoded;
+                }
+            }
+            foreach (['street' => $street, 'barangay' => $barangay, 'city' => $city, 'postal_code' => $postalCode, 'country' => $country] as $key => $value) {
+                if ($value !== null) {
+                    $decodedAddress[$key] = $value === '' ? null : (string) $value;
+                }
+            }
+            $decodedAddress = array_filter($decodedAddress, fn ($value) => is_string($value) && $value !== '');
+            $validated['address'] = $decodedAddress !== [] ? json_encode($decodedAddress) : null;
+        }
+
         // Fall back to the primary profile fields when billing fields are
-        // left empty while name / address are set.
+        // left empty while name / address are set. A structured address JSON
+        // is not copied verbatim into billing_address.
         if (empty($validated['billing_name'] ?? null) && ! empty($validated['name'] ?? null)) {
             $validated['billing_name'] = $validated['name'];
         }
-        if (empty($validated['billing_address'] ?? null) && ! empty($validated['address'] ?? null)) {
-            $validated['billing_address'] = $validated['address'];
+        if (empty($validated['billing_address'] ?? null)
+            && is_string($addressText = $validated['address'] ?? null)
+            && $addressText !== ''
+            && ! is_array(json_decode($addressText, true))) {
+            $validated['billing_address'] = $addressText;
+        }
+
+        // Mirror top-level delivery fields onto the billing_* columns when the
+        // billing variant was not submitted directly, so a partial
+        // delivery-address update lands in both users.address JSON and the
+        // billing_* columns.
+        if (! array_key_exists('billing_city', $validated)
+            && array_key_exists('city', $validated)
+            && $validated['city'] !== null) {
+            $validated['billing_city'] = $validated['city'] === '' ? null : trim((string) $validated['city']);
+        }
+        if (! array_key_exists('billing_postal_code', $validated)
+            && array_key_exists('postal_code', $validated)
+            && $validated['postal_code'] !== null) {
+            $validated['billing_postal_code'] = $validated['postal_code'] === '' ? null : trim((string) $validated['postal_code']);
+        }
+        if (! array_key_exists('billing_country', $validated)
+            && array_key_exists('country', $validated)
+            && $validated['country'] !== null) {
+            $validated['billing_country'] = $validated['country'] === '' ? null : trim((string) $validated['country']);
         }
 
         $this->userService->updateProfileSettings($request->user(), $validated);

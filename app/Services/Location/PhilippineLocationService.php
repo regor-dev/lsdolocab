@@ -27,233 +27,124 @@ class PhilippineLocationService
         'Negros Oriental',
     ];
 
-    /**
-     * Negros Island cities/municipalities keyed by PSGC province code.
-     * Sourced from the Philippine Statistics Authority (PSGC). Only Negros
-     * Occidental (064500000) and Negros Oriental (074600000) are present, so
-     * lookups can never leak LGUs from other regions. No external HTTP request
-     * is made — this lives entirely in memory.
-     *
-     * @var array<string, array<int, array<string, string>>>
-     */
-    private const NEGROS_CITIES = [
-        '064500000' => [
-            ['code' => '064501000', 'name' => 'Bacolod City', 'lat' => 10.6765, 'lng' => 122.9509, 'zip_code' => '6100'],
-            ['code' => '064502000', 'name' => 'Bago City', 'lat' => 10.5389, 'lng' => 122.8364, 'zip_code' => '6101'],
-            ['code' => '064503000', 'name' => 'Binalbagan', 'lat' => 10.1941, 'lng' => 122.8645, 'zip_code' => '6107'],
-            ['code' => '064504000', 'name' => 'Cadiz City', 'lat' => 10.9544, 'lng' => 123.3056, 'zip_code' => '6121'],
-            ['code' => '064505000', 'name' => 'Calatrava', 'lat' => 10.5970, 'lng' => 123.4780, 'zip_code' => '6126'],
-            ['code' => '064506000', 'name' => 'Candoni', 'lat' => 9.8307, 'lng' => 122.6430, 'zip_code' => '6110'],
-            ['code' => '064507000', 'name' => 'Cauayan', 'lat' => 9.9724, 'lng' => 122.6242, 'zip_code' => '6112'],
-            ['code' => '064508000', 'name' => 'Enrique B. Magalona', 'lat' => 10.8769, 'lng' => 122.9814, 'zip_code' => '6118'],
-            ['code' => '064509000', 'name' => 'Escalante City', 'lat' => 10.8403, 'lng' => 123.4992, 'zip_code' => '6124'],
-            ['code' => '064510000', 'name' => 'Himamaylan City', 'lat' => 10.0983, 'lng' => 122.8706, 'zip_code' => '6108'],
-            ['code' => '064511000', 'name' => 'Hinigaran', 'lat' => 10.2706, 'lng' => 122.8507, 'zip_code' => '6106'],
-            ['code' => '064512000', 'name' => 'Hinoba-an', 'lat' => 9.6018, 'lng' => 122.4670, 'zip_code' => '6114'],
-            ['code' => '064513000', 'name' => 'Ilog', 'lat' => 10.0333, 'lng' => 122.7667, 'zip_code' => '6109'],
-            ['code' => '064514000', 'name' => 'Isabela', 'lat' => 10.2048, 'lng' => 122.9888, 'zip_code' => '6128'],
-            ['code' => '064515000', 'name' => 'Kabankalan City', 'lat' => 9.9889, 'lng' => 122.8122, 'zip_code' => '6111'],
-            ['code' => '064516000', 'name' => 'La Carlota City', 'lat' => 10.4258, 'lng' => 122.9214, 'zip_code' => '6130'],
-            ['code' => '064517000', 'name' => 'La Castellana', 'lat' => 10.3230, 'lng' => 123.0187, 'zip_code' => '6131'],
-            ['code' => '064518000', 'name' => 'Manapla', 'lat' => 10.9539, 'lng' => 123.1225, 'zip_code' => '6120'],
-            ['code' => '064519000', 'name' => 'Moises Padilla', 'lat' => 10.2708, 'lng' => 123.0734, 'zip_code' => '6132'],
-            ['code' => '064520000', 'name' => 'Murcia', 'lat' => 10.6047, 'lng' => 123.0408, 'zip_code' => '6129'],
-            ['code' => '064521000', 'name' => 'Don Salvador Benedicto', 'lat' => 10.5506, 'lng' => 123.2364, 'zip_code' => '6133'],
-            ['code' => '064522000', 'name' => 'Pulupandan', 'lat' => 10.5167, 'lng' => 122.8167, 'zip_code' => '6102'],
-            ['code' => '064523000', 'name' => 'Sagay City', 'lat' => 10.8964, 'lng' => 123.4244, 'zip_code' => '6122'],
-            ['code' => '064524000', 'name' => 'San Carlos City', 'lat' => 10.4939, 'lng' => 123.4203, 'zip_code' => '6127'],
-            ['code' => '064525000', 'name' => 'Pontevedra', 'lat' => 10.3679, 'lng' => 122.8703, 'zip_code' => '6105'],
-            ['code' => '064526000', 'name' => 'Silay City', 'lat' => 10.7953, 'lng' => 122.9764, 'zip_code' => '6116'],
-            ['code' => '064527000', 'name' => 'Sipalay City', 'lat' => 9.7519, 'lng' => 122.4042, 'zip_code' => '6113'],
-            ['code' => '064528000', 'name' => 'Talisay City', 'lat' => 10.7372, 'lng' => 122.9669, 'zip_code' => '6115'],
-            ['code' => '064529000', 'name' => 'San Enrique', 'lat' => 10.4167, 'lng' => 122.8500, 'zip_code' => '6104'],
-            ['code' => '064530000', 'name' => 'Toboso', 'lat' => 10.7155, 'lng' => 123.5172, 'zip_code' => '6125'],
-            ['code' => '064531000', 'name' => 'City of Victorias', 'lat' => 10.9000, 'lng' => 123.0730, 'zip_code' => '6119'],
-            ['code' => '064532000', 'name' => 'Valladolid', 'lat' => 10.4614, 'lng' => 122.8241, 'zip_code' => '6103'],
-        ],
-        '074600000' => [
-            ['code' => '074601000', 'name' => 'Amlan', 'lat' => 9.4636, 'lng' => 123.2266, 'zip_code' => '6203'],
-            ['code' => '074602000', 'name' => 'Ayungon', 'lat' => 9.8587, 'lng' => 123.1436, 'zip_code' => '6210'],
-            ['code' => '074603000', 'name' => 'Bacong', 'lat' => 9.2452, 'lng' => 123.2951, 'zip_code' => '6200'],
-            ['code' => '074604000', 'name' => 'City of Bais', 'lat' => 9.5906, 'lng' => 123.1219, 'zip_code' => '6206'],
-            ['code' => '074605000', 'name' => 'Basay', 'lat' => 9.4200, 'lng' => 122.6300, 'zip_code' => '6222'],
-            ['code' => '074606000', 'name' => 'City of Bayawan', 'lat' => 9.3647, 'lng' => 122.8014, 'zip_code' => '6221'],
-            ['code' => '074607000', 'name' => 'Bindoy', 'lat' => 9.7557, 'lng' => 123.1408, 'zip_code' => '6209'],
-            ['code' => '074608000', 'name' => 'City of Canlaon', 'lat' => 10.3861, 'lng' => 123.2219, 'zip_code' => '6223'],
-            ['code' => '074609000', 'name' => 'Dauin', 'lat' => 9.1911, 'lng' => 123.2655, 'zip_code' => '6217'],
-            ['code' => '074610000', 'name' => 'Dumaguete City', 'lat' => 9.3068, 'lng' => 123.3054, 'zip_code' => '6200'],
-            ['code' => '074611000', 'name' => 'City of Guihulngan', 'lat' => 10.1194, 'lng' => 123.2731, 'zip_code' => '6214'],
-            ['code' => '074612000', 'name' => 'Jimalalud', 'lat' => 9.9791, 'lng' => 123.2003, 'zip_code' => '6212'],
-            ['code' => '074613000', 'name' => 'La Libertad', 'lat' => 10.0264, 'lng' => 123.2338, 'zip_code' => '6213'],
-            ['code' => '074614000', 'name' => 'Mabinay', 'lat' => 9.7265, 'lng' => 122.9294, 'zip_code' => '6207'],
-            ['code' => '074615000', 'name' => 'Manjuyod', 'lat' => 9.6795, 'lng' => 123.1492, 'zip_code' => '6208'],
-            ['code' => '074616000', 'name' => 'Pamplona', 'lat' => 9.4722, 'lng' => 123.1184, 'zip_code' => '6205'],
-            ['code' => '074617000', 'name' => 'San Jose', 'lat' => 9.4138, 'lng' => 123.2417, 'zip_code' => '6202'],
-            ['code' => '074618000', 'name' => 'Santa Catalina', 'lat' => 9.3330, 'lng' => 122.8631, 'zip_code' => '6220'],
-            ['code' => '074619000', 'name' => 'Siaton', 'lat' => 9.0641, 'lng' => 123.0323, 'zip_code' => '6219'],
-            ['code' => '074620000', 'name' => 'Sibulan', 'lat' => 9.3589, 'lng' => 123.2847, 'zip_code' => '6201'],
-            ['code' => '074621000', 'name' => 'City of Tanjay', 'lat' => 9.5161, 'lng' => 123.1583, 'zip_code' => '6204'],
-            ['code' => '074622000', 'name' => 'Tayasan', 'lat' => 9.9231, 'lng' => 123.1723, 'zip_code' => '6211'],
-            ['code' => '074623000', 'name' => 'Valencia', 'lat' => 9.2817, 'lng' => 123.2446, 'zip_code' => '6215'],
-            ['code' => '074624000', 'name' => 'Vallehermoso', 'lat' => 10.3348, 'lng' => 123.3260, 'zip_code' => '6224'],
-            ['code' => '074625000', 'name' => 'Zamboanguita', 'lat' => 9.1019, 'lng' => 123.1987, 'zip_code' => '6218'],
-        ],
-    ];
 
     private const NEGROS_BBOX = '122.35,9.02,123.58,11.05';
 
     /**
-     * Local zip code fallback mappings for all Negros Occidental and Negros
-     * Oriental cities/municipalities (PHLPost common zip codes).
+     * City/municipality coordinates (lat/lng) keyed by PSGC city/municipality
+     * code. Returned by the cities API so the map picker can centre on the
+     * selected city without falling back to its own local table. Only Negros
+     * Occidental (064500000) and Negros Oriental (074600000) are present.
+     *
+     * @var array<string, array{lat: float, lng: float}>
      */
-    private const NEGROS_ZIP_CODES = [
+    private const NEGROS_CITY_COORDINATES = [
         // Negros Occidental
-        'Bacolod City' => '6100',
-        'Bago City' => '6101',
-        'Binalbagan' => '6107',
-        'Cadiz City' => '6121',
-        'Calatrava' => '6126',
-        'Candoni' => '6110',
-        'Cauayan' => '6112',
-        'Don Salvador Benedicto' => '6133',
-        'Enrique B. Magalona' => '6118',
-        'Escalante City' => '6124',
-        'Himamaylan City' => '6108',
-        'Hinigaran' => '6106',
-        'Hinoba-an' => '6114',
-        'Ilog' => '6109',
-        'Isabela' => '6128',
-        'Kabankalan City' => '6111',
-        'La Carlota City' => '6130',
-        'La Castellana' => '6131',
-        'Manapla' => '6120',
-        'Moises Padilla' => '6132',
-        'Murcia' => '6129',
-        'Paraiso' => '6123',
-        'Pontevedra' => '6105',
-        'Pulupandan' => '6102',
-        'Sagay City' => '6122',
-        'San Carlos City' => '6127',
-        'San Enrique' => '6104',
-        'Silay City' => '6116',
-        'Sipalay City' => '6113',
-        'Talisay City' => '6115',
-        'Toboso' => '6125',
-        'Valladolid' => '6103',
-        'City of Victorias' => '6119',
-
+        '064501000' => ['lat' => 10.6765, 'lng' => 122.9509], // Bacolod City
+        '064502000' => ['lat' => 10.5389, 'lng' => 122.8364], // Bago City
+        '064503000' => ['lat' => 10.1941, 'lng' => 122.8645], // Binalbagan
+        '064504000' => ['lat' => 10.9544, 'lng' => 123.3056], // Cadiz City
+        '064505000' => ['lat' => 10.5970, 'lng' => 123.4780], // Calatrava
+        '064506000' => ['lat' => 9.8307,  'lng' => 122.6430], // Candoni
+        '064507000' => ['lat' => 9.9724,  'lng' => 122.6242], // Cauayan
+        '064508000' => ['lat' => 10.8769, 'lng' => 122.9814], // Enrique B. Magalona
+        '064509000' => ['lat' => 10.8403, 'lng' => 123.4992], // Escalante City
+        '064510000' => ['lat' => 10.0983, 'lng' => 122.8706], // Himamaylan City
+        '064511000' => ['lat' => 10.2706, 'lng' => 122.8507], // Hinigaran
+        '064512000' => ['lat' => 9.6018,  'lng' => 122.4670], // Hinoba-an
+        '064513000' => ['lat' => 10.0333, 'lng' => 122.7667], // Ilog
+        '064514000' => ['lat' => 10.2048, 'lng' => 122.9888], // Isabela
+        '064515000' => ['lat' => 9.9889,  'lng' => 122.8122], // Kabankalan City
+        '064516000' => ['lat' => 10.4258, 'lng' => 122.9214], // La Carlota City
+        '064517000' => ['lat' => 10.3230, 'lng' => 123.0187], // La Castellana
+        '064518000' => ['lat' => 10.9539, 'lng' => 123.1225], // Manapla
+        '064519000' => ['lat' => 10.2708, 'lng' => 123.0734], // Moises Padilla
+        '064520000' => ['lat' => 10.6047, 'lng' => 123.0408], // Murcia
+        '064532000' => ['lat' => 10.5506, 'lng' => 123.2364], // Don Salvador Benedicto
+        '064522000' => ['lat' => 10.5167, 'lng' => 122.8167], // Pulupandan
+        '064523000' => ['lat' => 10.8964, 'lng' => 123.4244], // Sagay City
+        '064524000' => ['lat' => 10.4939, 'lng' => 123.4203], // San Carlos City
+        '064521000' => ['lat' => 10.3679, 'lng' => 122.8703], // Pontevedra
+        '064526000' => ['lat' => 10.7953, 'lng' => 122.9764], // Silay City
+        '064527000' => ['lat' => 9.7519,  'lng' => 122.4042], // Sipalay City
+        '064528000' => ['lat' => 10.7372, 'lng' => 122.9669], // Talisay City
+        '064525000' => ['lat' => 10.4167, 'lng' => 122.8500], // San Enrique
+        '064529000' => ['lat' => 10.7155, 'lng' => 123.5172], // Toboso
+        '064531000' => ['lat' => 10.9000, 'lng' => 123.0730], // City of Victorias
+        '064530000' => ['lat' => 10.4614, 'lng' => 122.8241], // Valladolid
         // Negros Oriental
-        'Amlan' => '6203',
-        'Ayungon' => '6210',
-        'Bacong' => '6200',
-        'Bais City' => '6206',
-        'Basay' => '6222',
-        'Bayawan City' => '6221',
-        'Bindoy' => '6209',
-        'Canlaon City' => '6223',
-        'Dauin' => '6217',
-        'Dumaguete City' => '6200',
-        'Guihulngan City' => '6214',
-        'Jimalalud' => '6212',
-        'La Libertad' => '6213',
-        'Mabinay' => '6207',
-        'Manjuyod' => '6208',
-        'Pamplona' => '6205',
-        'San Jose' => '6202',
-        'Santa Catalina' => '6220',
-        'Siaton' => '6219',
-        'Sibulan' => '6201',
-        'Tanjay City' => '6204',
-        'Tayasan' => '6211',
-        'Valencia' => '6215',
-        'Vallehermoso' => '6224',
-        'Zamboanguita' => '6218',
+        '074601000' => ['lat' => 9.4636,  'lng' => 123.2266], // Amlan
+        '074602000' => ['lat' => 9.8587,  'lng' => 123.1436], // Ayungon
+        '074603000' => ['lat' => 9.2452,  'lng' => 123.2951], // Bacong
+        '074604000' => ['lat' => 9.5906,  'lng' => 123.1219], // City of Bais
+        '074605000' => ['lat' => 9.4200,  'lng' => 122.6300], // Basay
+        '074606000' => ['lat' => 9.3647,  'lng' => 122.8014], // City of Bayawan
+        '074607000' => ['lat' => 9.7557,  'lng' => 123.1408], // Bindoy
+        '074608000' => ['lat' => 10.3861, 'lng' => 123.2219], // City of Canlaon
+        '074609000' => ['lat' => 9.1911,  'lng' => 123.2655], // Dauin
+        '074610000' => ['lat' => 9.3068,  'lng' => 123.3054], // Dumaguete City
+        '074611000' => ['lat' => 10.1194, 'lng' => 123.2731], // City of Guihulngan
+        '074612000' => ['lat' => 9.9791,  'lng' => 123.2003], // Jimalalud
+        '074613000' => ['lat' => 10.0264, 'lng' => 123.2338], // La Libertad
+        '074614000' => ['lat' => 9.7265,  'lng' => 122.9294], // Mabinay
+        '074615000' => ['lat' => 9.6795,  'lng' => 123.1492], // Manjuyod
+        '074616000' => ['lat' => 9.4722,  'lng' => 123.1184], // Pamplona
+        '074617000' => ['lat' => 9.4138,  'lng' => 123.2417], // San Jose
+        '074618000' => ['lat' => 9.3330,  'lng' => 122.8631], // Santa Catalina
+        '074619000' => ['lat' => 9.0641,  'lng' => 123.0323], // Siaton
+        '074620000' => ['lat' => 9.3589,  'lng' => 123.2847], // Sibulan
+        '074621000' => ['lat' => 9.5161,  'lng' => 123.1583], // City of Tanjay
+        '074622000' => ['lat' => 9.9231,  'lng' => 123.1723], // Tayasan
+        '074623000' => ['lat' => 9.2817,  'lng' => 123.2446], // Valencia
+        '074624000' => ['lat' => 10.3348, 'lng' => 123.3260], // Vallehermoso
+        '074625000' => ['lat' => 9.1019,  'lng' => 123.1987], // Zamboanguita
     ];
 
     /**
-     * Barangays keyed by PSGC city/municipality code. Only Negros Island cities
-     * are present; an unknown city code resolves to an empty array. No external
-     * HTTP request is made — this lives entirely in memory.
+     * Load the shared Negros Island dataset from config/negros-locations.json.
+     * This is the single source of truth for cities, barangays and zip codes —
+     * only Negros Occidental (064500000) and Negros Oriental (074600000) are
+     * present, so lookups can never leak LGUs outside the island.
      *
-     * @var array<string, array<int, array<string, string>>>
+     * @return array<string, mixed>
      */
-    private const NEGROS_BARANGAYS = [
-        // City of Victorias — all 26 barangays (PSGC verified)
-        '064531000' => [
-            ['code' => '064531004', 'name' => 'Barangay I (Pob.)'],
-            ['code' => '064531005', 'name' => 'Barangay II (Pob.)'],
-            ['code' => '064531006', 'name' => 'Barangay III (Pob.)'],
-            ['code' => '064531007', 'name' => 'Barangay IV (Pob.)'],
-            ['code' => '064531008', 'name' => 'Barangay V (Pob.)'],
-            ['code' => '064531009', 'name' => 'Barangay VI (Pob.)'],
-            ['code' => '064531029', 'name' => 'Barangay VI-A'],
-            ['code' => '064531010', 'name' => 'Barangay VII (Pob.)'],
-            ['code' => '064531011', 'name' => 'Barangay VIII (Pob.)'],
-            ['code' => '064531012', 'name' => 'Barangay IX (Daan Banwa)'],
-            ['code' => '064531013', 'name' => 'Barangay X (Estado)'],
-            ['code' => '064531014', 'name' => 'Barangay XI (Gawahon)'],
-            ['code' => '064531015', 'name' => 'Barangay XII'],
-            ['code' => '064531016', 'name' => 'Barangay XIII'],
-            ['code' => '064531017', 'name' => 'Barangay XIV'],
-            ['code' => '064531018', 'name' => 'Barangay XV'],
-            ['code' => '064531019', 'name' => 'Barangay XV-A'],
-            ['code' => '064531020', 'name' => 'Barangay XVI'],
-            ['code' => '064531021', 'name' => 'Barangay XVI-A'],
-            ['code' => '064531022', 'name' => 'Barangay XVII'],
-            ['code' => '064531023', 'name' => 'Barangay XVIII'],
-            ['code' => '064531024', 'name' => 'Barangay XVIII-A'],
-            ['code' => '064531025', 'name' => 'Barangay XIX'],
-            ['code' => '064531026', 'name' => 'Barangay XIX-A'],
-            ['code' => '064531027', 'name' => 'Barangay XX'],
-            ['code' => '064531028', 'name' => 'Barangay XXI'],
-        ],
-        // City of Bago — 24 barangays (PSGC verified)
-        '064502000' => [
-            ['code' => '064502001', 'name' => 'Abuanan'],
-            ['code' => '064502002', 'name' => 'Alianza'],
-            ['code' => '064502003', 'name' => 'Atipuluan'],
-            ['code' => '064502004', 'name' => 'Bacong-Montilla'],
-            ['code' => '064502005', 'name' => 'Bagroy'],
-            ['code' => '064502006', 'name' => 'Balingasag'],
-            ['code' => '064502007', 'name' => 'Binubuhan'],
-            ['code' => '064502008', 'name' => 'Busay'],
-            ['code' => '064502009', 'name' => 'Calumangan'],
-            ['code' => '064502010', 'name' => 'Caridad'],
-            ['code' => '064502011', 'name' => 'Dulao'],
-            ['code' => '064502012', 'name' => 'Ilijan'],
-            ['code' => '064502013', 'name' => 'Lag-Asan'],
-            ['code' => '064502014', 'name' => 'Ma-ao Barrio'],
-            ['code' => '064502015', 'name' => 'Jorge L. Araneta'],
-            ['code' => '064502016', 'name' => 'Mailum'],
-            ['code' => '064502017', 'name' => 'Malingin'],
-            ['code' => '064502018', 'name' => 'Napoles'],
-            ['code' => '064502019', 'name' => 'Pacol'],
-            ['code' => '064502020', 'name' => 'Poblacion'],
-            ['code' => '064502021', 'name' => 'Sagasa'],
-            ['code' => '064502022', 'name' => 'Tabunan'],
-            ['code' => '064502023', 'name' => 'Taloc'],
-            ['code' => '064502024', 'name' => 'Sampinit'],
-        ],
-        // City of Silay — 16 barangays (PSGC verified)
-        '064526000' => [
-            ['code' => '064526001', 'name' => 'Balaring'],
-            ['code' => '064526002', 'name' => 'Barangay I'],
-            ['code' => '064526003', 'name' => 'Barangay II'],
-            ['code' => '064526004', 'name' => 'Barangay III'],
-            ['code' => '064526005', 'name' => 'Barangay IV'],
-            ['code' => '064526006', 'name' => 'Barangay V'],
-            ['code' => '064526007', 'name' => 'Barangay VI Pob.'],
-            ['code' => '064526008', 'name' => 'Eustaquio Lopez'],
-            ['code' => '064526010', 'name' => 'Guimbala-on'],
-            ['code' => '064526011', 'name' => 'Guinhalaran'],
-            ['code' => '064526012', 'name' => 'Kapitan Ramon'],
-            ['code' => '064526013', 'name' => 'Lantad'],
-            ['code' => '064526015', 'name' => 'Mambulac'],
-            ['code' => '064526016', 'name' => 'Rizal'],
-            ['code' => '064526017', 'name' => 'Bagtic'],
-            ['code' => '064526018', 'name' => 'Patag'],
-        ],
-    ];
+    private static function negrosDataset(): array
+    {
+        static $dataset = null;
+
+        if ($dataset === null) {
+            $path = config_path('negros-locations.json');
+            $dataset = is_file($path)
+                ? json_decode((string) file_get_contents($path), true) ?? []
+                : [];
+        }
+
+        return $dataset;
+    }
+
+    /**
+     * All cities/municipalities from the shared dataset, keyed by PSGC code.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function negrosCitiesByCode(): array
+    {
+        static $byCode = null;
+
+        if ($byCode === null) {
+            $byCode = [];
+            foreach (self::negrosDataset()['cities'] ?? [] as $city) {
+                $code = (string) ($city['code'] ?? '');
+                if ($code !== '') {
+                    $byCode[$code] = $city;
+                }
+            }
+        }
+
+        return $byCode;
+    }
+
+
 
     /**
      * Get Negros Island provinces only (Negros Occidental and Negros Oriental),
@@ -266,18 +157,17 @@ class PhilippineLocationService
     public function getProvinces(): array
     {
         return Cache::rememberForever(self::NEGROS_PROVINCES_CACHE_KEY, function () {
-            return [
-                [
-                    'code' => '064500000',
-                    'name' => 'Negros Occidental',
-                    'region' => 'Western Visayas',
-                ],
-                [
-                    'code' => '074600000',
-                    'name' => 'Negros Oriental',
-                    'region' => 'Central Visayas',
-                ],
-            ];
+            $provinces = [];
+
+            foreach (self::negrosDataset()['provinces'] ?? [] as $province) {
+                $provinces[] = [
+                    'code' => $province['code'] ?? '',
+                    'name' => $province['name'] ?? '',
+                    'region' => $province['region'] ?? '',
+                ];
+            }
+
+            return $provinces;
         });
     }
 
@@ -320,7 +210,26 @@ class PhilippineLocationService
         $cacheKey = str_replace('{code}', $code, self::PROVINCE_CITIES_CACHE_KEY);
 
         return Cache::rememberForever($cacheKey, function () use ($code) {
-            $cities = self::NEGROS_CITIES[$code] ?? [];
+            $cities = [];
+
+            foreach (self::negrosCitiesByCode() as $cityCode => $city) {
+                if ((string) ($city['provinceCode'] ?? '') !== $code) {
+                    continue;
+                }
+
+                $coordinates = self::NEGROS_CITY_COORDINATES[$cityCode] ?? [
+                    'lat' => null,
+                    'lng' => null,
+                ];
+
+                $cities[] = [
+                    'code' => $cityCode,
+                    'name' => $city['name'] ?? '',
+                    'lat' => $coordinates['lat'],
+                    'lng' => $coordinates['lng'],
+                    'zip_code' => $city['zipCode'] ?? '',
+                ];
+            }
 
             usort($cities, function (array $a, array $b) {
                 return strcmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
@@ -337,15 +246,13 @@ class PhilippineLocationService
      */
     private function resolveCityCode(string $input): ?string
     {
-        foreach (['064500000', '074600000'] as $provinceCode) {
-            foreach ($this->getCitiesByProvince($provinceCode) as $city) {
-                if ((string) ($city['code'] ?? '') === $input) {
-                    return $input;
-                }
+        foreach (self::negrosCitiesByCode() as $cityCode => $city) {
+            if ((string) ($city['code'] ?? '') === $input) {
+                return $input;
+            }
 
-                if (Str::lower((string) ($city['name'] ?? '')) === Str::lower($input)) {
-                    return (string) ($city['code'] ?? '');
-                }
+            if (Str::lower((string) ($city['name'] ?? '')) === Str::lower($input)) {
+                return $cityCode;
             }
         }
 
@@ -371,7 +278,22 @@ class PhilippineLocationService
         $cacheKey = str_replace('{code}', $code, self::CITY_BARANGAYS_CACHE_KEY);
 
         return Cache::rememberForever($cacheKey, function () use ($code) {
-            $barangays = self::NEGROS_BARANGAYS[$code] ?? [];
+            $barangays = [];
+
+            foreach (self::negrosCitiesByCode() as $cityCodeKey => $city) {
+                if ((string) ($city['code'] ?? '') !== $code) {
+                    continue;
+                }
+
+                foreach ($city['barangays'] ?? [] as $barangay) {
+                    $barangays[] = [
+                        'code' => $barangay['code'] ?? '',
+                        'name' => $barangay['name'] ?? '',
+                    ];
+                }
+
+                break;
+            }
 
             usort($barangays, function (array $a, array $b) {
                 return strcmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
@@ -397,32 +319,74 @@ class PhilippineLocationService
             return null;
         }
 
-        $normalized = trim($cityName);
+        $lookup = self::zipCodeLookupMap();
+        $normalized = self::normalizeZipCityName($cityName);
 
-        if (isset(self::NEGROS_ZIP_CODES[$normalized])) {
-            return self::NEGROS_ZIP_CODES[$normalized];
+        if ($normalized !== '' && isset($lookup[$normalized])) {
+            return $lookup[$normalized];
         }
 
-        foreach (self::NEGROS_ZIP_CODES as $name => $zipCode) {
-            if (Str::lower($name) === Str::lower($normalized)) {
-                return $zipCode;
-            }
-        }
-
-        $stripped = preg_replace('/\\s+city\\s*$/i', '', $normalized);
-        if ($stripped !== $normalized) {
-            if (isset(self::NEGROS_ZIP_CODES[$stripped])) {
-                return self::NEGROS_ZIP_CODES[$stripped];
-            }
-
-            foreach (self::NEGROS_ZIP_CODES as $name => $zipCode) {
-                if (Str::lower($name) === Str::lower($stripped)) {
-                    return $zipCode;
-                }
+        // A name given without a trailing " City" still resolves a table
+        // entry that carries it (e.g. "Bais" matches "Bais City").
+        $withoutCity = preg_replace('/\s+city\s*$/i', '', trim($cityName));
+        if ($withoutCity !== trim($cityName)) {
+            $stripped = self::normalizeZipCityName($withoutCity);
+            if ($stripped !== '' && isset($lookup[$stripped])) {
+                return $lookup[$stripped];
             }
         }
 
         return null;
+    }
+
+    /**
+     * Strip a leading "City of " / "Municipality of " prefix (and a trailing
+     * " City" where the table carries it) and lowercase the name, so zip-code
+     * matching is prefix-insensitive in both directions: "Victorias" matches
+     * "City of Victorias" and "City of Bais" matches "Bais City".
+     */
+    private static function normalizeZipCityName(string $name): string
+    {
+        return Str::lower(preg_replace('/^(?:city of|municipality of)\s+/i', '', trim($name)));
+    }
+
+    /**
+     * Normalized city name -> zip code map built from the shared dataset.
+     * Entries whose name ends in " City" are stored both with and without the
+     * suffix so either form resolves to the same exact 4-digit zip code.
+     *
+     * @return array<string, string>
+     */
+    private static function zipCodeLookupMap(): array
+    {
+        static $map = null;
+
+        if ($map === null) {
+            $map = [];
+
+            foreach (self::negrosCitiesByCode() as $city) {
+                $name = $city['name'] ?? '';
+                $zipCode = $city['zipCode'] ?? '';
+
+                if ($name === '' || $zipCode === '') {
+                    continue;
+                }
+
+                $key = self::normalizeZipCityName($name);
+
+                if ($key === '') {
+                    continue;
+                }
+
+                $map[$key] = $zipCode;
+
+                if (preg_match('/\s+city\s*$/i', $name)) {
+                    $map[self::normalizeZipCityName(preg_replace('/\s+city\s*$/i', '', $name))] = $zipCode;
+                }
+            }
+        }
+
+        return $map;
     }
 
     /**
@@ -502,24 +466,6 @@ class PhilippineLocationService
      */
     private function negrosCityCodes(): array
     {
-        $codes = [];
-
-        foreach ($this->getProvinces() as $province) {
-            $provinceCode = (string) ($province['code'] ?? '');
-
-            if ($provinceCode === '') {
-                continue;
-            }
-
-            foreach ($this->getCitiesByProvince($provinceCode) as $city) {
-                $code = (string) ($city['code'] ?? '');
-
-                if ($code !== '' && ! in_array($code, $codes, true)) {
-                    $codes[] = $code;
-                }
-            }
-        }
-
-        return $codes;
+        return array_keys(self::negrosCitiesByCode());
     }
 }

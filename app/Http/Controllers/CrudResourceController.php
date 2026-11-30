@@ -23,6 +23,11 @@ abstract class CrudResourceController extends Controller
 
     abstract protected function validationRules(?Model $record): array;
 
+    protected function indexUrl(): string
+    {
+        return '/admin/'.$this->resourceKey();
+    }
+
     protected function hiddenUiRedirect(): ?string
     {
         return null;
@@ -99,7 +104,7 @@ abstract class CrudResourceController extends Controller
             fn (Model $record) => $this->afterSave($record, null),
         );
 
-        return redirect('/'.$this->resourceKey())->with('success', $this->resourceTitle().' created successfully.');
+        return redirect($this->indexUrl())->with('success', $this->resourceTitle().' created successfully.');
     }
 
     public function show(string $id): Response|RedirectResponse
@@ -131,7 +136,7 @@ abstract class CrudResourceController extends Controller
             fn (Model $record, ?Model $previous) => $this->afterSave($record, $previous),
         );
 
-        return redirect('/'.$this->resourceKey())->with('success', $this->resourceTitle().' updated successfully.');
+        return redirect($this->indexUrl())->with('success', $this->resourceTitle().' updated successfully.');
     }
 
     public function destroy(string $id): RedirectResponse
@@ -144,7 +149,7 @@ abstract class CrudResourceController extends Controller
             fn (Model $record) => $this->afterDelete($record),
         );
 
-        return redirect('/'.$this->resourceKey())->with('success', $this->resourceTitle().' deleted successfully.');
+        return redirect($this->indexUrl())->with('success', $this->resourceTitle().' deleted successfully.');
     }
 
     protected function findRecord(string $id): Model

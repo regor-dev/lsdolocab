@@ -49,14 +49,18 @@ Route::middleware(['auth'])->group(function () {
         ->name('checkout.success');
 
     Route::get('dashboard', DashboardController::class)
-        ->middleware(['profile.complete'])
-        ->name('dashboard');
+            ->middleware(['profile.complete'])
+            ->name('dashboard');
 
-    Route::middleware(['role:Customer'])->group(function () {
-        Route::get('shop', [ProductController::class, 'shop'])->name('shop');
-        Route::get('orders', [OrderController::class, 'customerHistory'])->name('orders.history');
-        Route::delete('orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
-    });
+        Route::get('user/{user}/avatar', [UserController::class, 'avatar'])->name('user.avatar');
+        Route::get('brand/{brand}/image', [BrandController::class, 'showImage'])->name('brand.image');
+        Route::get('product/{product}/image', [ProductController::class, 'showImage'])->name('product.image');
+
+        Route::middleware(['role:Customer'])->group(function () {
+            Route::get('shop', [ProductController::class, 'shop'])->name('shop');
+            Route::get('orders', [OrderController::class, 'customerHistory'])->name('orders.history');
+            Route::delete('orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
+        });
 
     Route::middleware(['role:Admin|Staff', 'profile.complete'])->group(function () {
         Route::get('/staff-orders', [OrderController::class, 'staffIndex'])->name('staff-orders.index');
@@ -84,16 +88,13 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/roles', fn () => redirect()->route('role.index'));
         Route::get('/sizecategories', fn () => redirect()->route('sizecategory.index'));
         Route::get('/productvariants', fn () => redirect()->route('productvariant.index'));
-
-        Route::get('user/{user}/avatar', [UserController::class, 'avatar'])->name('user.avatar');
-        Route::get('brand/{brand}/image', [BrandController::class, 'showImage'])->name('brand.image');
-        Route::get('product/{product}/image', [ProductController::class, 'showImage'])->name('product.image');
-        Route::get('productvariant/options', [ProductVariantController::class, 'variantOptions'])->name('productvariant.options');
         Route::resource('user', UserController::class);
+        Route::get('user/{user}/avatar', [UserController::class, 'avatar'])->name('admin.user.avatar');
         Route::resource('brand', BrandController::class);
         Route::resource('role', RoleController::class);
         Route::resource('sizecategory', SizeCategoryController::class);
         Route::resource('product', ProductController::class);
+        Route::get('productvariant/options', [ProductVariantController::class, 'variantOptions'])->name('productvariant.options');
         Route::resource('productvariant', ProductVariantController::class);
         Route::resource('stock', StockController::class);
         Route::resource('movementtype', MovementTypeController::class);

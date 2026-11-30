@@ -4,9 +4,10 @@ namespace App\Services;
 
 use App\Models\Brand;
 use App\Models\Product;
+use App\Models\Stock;
 use App\Models\ProductVariant;
+use App\Actions\ApproveStockMovementAction;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -33,7 +34,7 @@ class ProductService
             ->whereHas('variant')
             ->withSum('stocks as stock', 'quantity')
             ->orderBy('name', 'asc')
-            ->get(['id', 'brand_id', 'product_var_id', 'name', 'description', 'img'])
+            ->get(['id', 'brand_id', 'product_var_id', 'name', 'description', 'img', 'size_stocks'])
             ->map(fn (Product $product) => [
                 'id' => $product->id,
                 'name' => is_string($product->name)
@@ -98,7 +99,17 @@ class ProductService
         $data = $this->sanitize($data);
 
         return DB::transaction(function () use ($data) {
-            return Product::create($data);
+            $product = Product::create($data);
+
+            if (is_array($data['size_stocks'] ?? null)) {
+                $total = array_sum(array_map('intval', $data['size_stocks']));
+                Stock::query()->updateOrCreate(
+                    ['product_id' => $product->id],
+                    ['quantity' => $total, 'status' => ApproveStockMovementAction::statusForQuantity($total)]
+                );
+            }
+
+            return $product;
         });
     }
 
@@ -107,7 +118,17 @@ class ProductService
         $data = $this->sanitize($data);
 
         return DB::transaction(function () use ($product, $data) {
-            return $product->update($data);
+            $product->update($data);
+
+            if (is_array($data['size_stocks'] ?? null)) {
+                $total = array_sum(array_map('intval', $data['size_stocks']));
+                Stock::query()->updateOrCreate(
+                    ['product_id' => $product->id],
+                    ['quantity' => $total, 'status' => ApproveStockMovementAction::statusForQuantity($total)]
+                );
+            }
+
+            return true;
         });
     }
 
@@ -122,12 +143,7 @@ class ProductService
     {
         $sanitized = [];
 
-        if (($data['image'] ?? null) instanceof UploadedFile) {
-            $image = $data['image'];
-            $sanitized['img'] = 'data:'.$image->getMimeType().';base64,'.base64_encode($image->get());
-        } elseif (in_array($data['remove_image'] ?? false, [true, 1, '1'], true)) {
-            $sanitized['img'] = null;
-        }
+        unset($data['image'], $data['remove_image']);
 
         $sanitized['brand_id'] = (int) ($data['brand_id'] ?? 0);
         $sanitized['product_var_id'] = (int) ($data['product_var_id'] ?? 0);
@@ -139,6 +155,10 @@ class ProductService
         $sanitized['description'] = (is_string($data['description'] ?? null) && $data['description'] !== '')
             ? trim(strip_tags($data['description']))
             : null;
+
+        if (is_array($data['size_stocks'] ?? null)) {
+            $sanitized['size_stocks'] = $data['size_stocks'];
+        }
 
         return $sanitized;
     }

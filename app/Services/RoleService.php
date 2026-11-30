@@ -13,16 +13,18 @@ class RoleService
             unset($attributes['role_name']);
         }
 
+        unset($attributes['permissions']);
+
         return $attributes;
     }
 
-    /** @return array<int, array{value: int, label: string}> */
+    /** @return array<int, array{value: string, label: string}> */
     public function permissionOptions(): array
     {
         return \Spatie\Permission\Models\Permission::query()
             ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn ($p) => ['value' => $p->id, 'label' => $p->name])
+            ->get(['name'])
+            ->map(fn ($p) => ['value' => $p->name, 'label' => $p->name])
             ->all();
     }
 

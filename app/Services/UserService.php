@@ -6,7 +6,6 @@ use App\Models\Role;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -17,11 +16,10 @@ class UserService
     {
         $sanitized = [];
 
-        if (($data['image'] ?? null) instanceof UploadedFile) {
-            $image = $data['image'];
-            $sanitized['img'] = 'data:'.$image->getMimeType().';base64,'.base64_encode($image->get());
-        } elseif (in_array($data['remove_image'] ?? false, [true, 1, '1'], true)) {
+        if (in_array($data['remove_image'] ?? false, [true, 1, '1'], true)) {
             $sanitized['img'] = null;
+        } elseif (array_key_exists('img', $data)) {
+            $sanitized['img'] = $data['img'];
         }
 
         foreach (['name', 'address', 'phone', 'cellphone_number', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'] as $field) {
@@ -30,6 +28,12 @@ class UserService
                     ? trim(strip_tags($data[$field]))
                     : ($data[$field] === '' ? null : $data[$field]);
             }
+        }
+
+        // The `address` column is a plain string column, not an array cast:
+        // keep any structured address as JSON so `users.address` retains it.
+        if (array_key_exists('address', $sanitized) && is_array($sanitized['address'])) {
+            $sanitized['address'] = json_encode($sanitized['address']);
         }
 
         if (array_key_exists('email', $data)) {
@@ -44,14 +48,6 @@ class UserService
                 : null;
         }
 
-        foreach (['latitude', 'longitude'] as $coordinate) {
-            if (array_key_exists($coordinate, $data)) {
-                $sanitized[$coordinate] = filled($data[$coordinate])
-                    ? (float) $data[$coordinate]
-                    : null;
-            }
-        }
-
         if (array_key_exists('role_id', $data)) {
             $sanitized['role_id'] = $data['role_id'] !== null
                 ? (int) $data['role_id']
@@ -63,6 +59,36 @@ class UserService
         }
 
         return $sanitized;
+    }
+
+    /**
+     * Return the structured address components (street, barangay, city,
+     * province, postal_code) from a profile payload. The address may arrive
+     * as a JSON object (string or array) or as separate top-level fields.
+     */
+    protected function addressParts(array $data): array
+    {
+        $parts = [];
+
+        $raw = $data['address'] ?? null;
+        if (is_array($raw)) {
+            $parts = $raw;
+        } elseif (is_string($raw) && $raw !== '') {
+            $decoded = json_decode($raw, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                $parts = $decoded;
+            }
+        }
+
+        $postalCode = $data['postal_code'] ?? $data['zip_code'] ?? null;
+        foreach (['street', 'barangay', 'city', 'province', 'postal_code'] as $key) {
+            $value = $key === 'postal_code' ? $postalCode : ($data[$key] ?? null);
+            if (is_string($value) && $value !== '') {
+                $parts[$key] = $value;
+            }
+        }
+
+        return array_filter($parts, fn ($value): bool => is_string($value) && $value !== '');
     }
 
     public function getPaginatedUsers(array $filters = []): LengthAwarePaginator
@@ -96,8 +122,6 @@ class UserService
                 'birth_date' => $data['birth_date'] ?? null,
                 'age' => $age,
                 'address' => $data['address'] ?? null,
-                'latitude' => $data['latitude'] ?? null,
-                'longitude' => $data['longitude'] ?? null,
                 'img' => $data['img'] ?? null,
                 'phone' => $data['phone'] ?? null,
                 'billing_name' => $data['billing_name'] ?? null,
@@ -146,18 +170,47 @@ class UserService
 
         $sanitized = $this->sanitizeUserData($data);
 
+        // Build the structured address from the JSON `address` payload and/or
+        // the separate street/barangay/city/province/postal_code fields so
+        // users.address always stores the structured JSON and
+        // billing_address is derived cleanly from street and barangay.
+        $addressParts = $this->addressParts($data);
+
+        $street = (string) ($addressParts['street'] ?? '');
+        $barangay = (string) ($addressParts['barangay'] ?? '');
+        $city = $addressParts['city'] ?? null;
+        $country = $addressParts['country'] ?? 'Philippines';
+
+        $billingAddress = null;
+        if ($street !== '' && $barangay !== '') {
+            $billingAddress = trim($street.', '.$barangay);
+        } elseif ($street !== '') {
+            $billingAddress = $street;
+        } elseif ($barangay !== '') {
+            $billingAddress = $barangay;
+        } elseif ($sanitized['billing_address'] ?? null) {
+            $billingAddress = $sanitized['billing_address'];
+        } elseif (is_string($data['address'] ?? null) && $data['address'] !== '') {
+            $billingAddress = $data['address'];
+        }
+
+        $addressForStorage = null;
+        if (! empty($addressParts)) {
+            $addressForStorage = json_encode($addressParts);
+        } elseif (is_string($data['address'] ?? null) && $data['address'] !== '') {
+            $addressForStorage = $data['address'];
+        }
+
         $user->forceFill([
             'birth_date' => $birthDate->toDateString(),
             'age' => $birthDate->age,
-            'address' => $sanitized['address'] ?? null,
+            'address' => $addressForStorage,
             'cellphone_number' => $sanitized['cellphone_number'] ?? null,
-            'latitude' => $data['latitude'] ?? null,
-            'longitude' => $data['longitude'] ?? null,
             'billing_name' => $sanitized['billing_name'] ?? $user->name,
-            'billing_address' => $sanitized['billing_address'] ?? null,
-            'billing_city' => $sanitized['billing_city'] ?? null,
-            'billing_postal_code' => $sanitized['billing_postal_code'] ?? null,
-            'billing_country' => 'Philippines',
+            'billing_address' => $sanitized['billing_address'] ?? $billingAddress,
+            'billing_city' => $sanitized['billing_city'] ?? $city,
+            'billing_postal_code' => $sanitized['billing_postal_code'] ?? $sanitized['postal_code'] ?? null,
+            'billing_country' => $sanitized['billing_country'] ?? $country,
             'phone' => $sanitized['cellphone_number'] ?? null,
         ])->save();
     }
@@ -165,6 +218,20 @@ class UserService
     public function updateProfileSettings(User $user, array $data): void
     {
         $data = $this->sanitizeUserData($data);
+
+        $addressParts = $this->addressParts($data);
+        if (! empty($addressParts)) {
+            $data['address'] = json_encode($addressParts);
+        }
+
+        $street = (string) ($addressParts['street'] ?? '');
+        $barangay = (string) ($addressParts['barangay'] ?? '');
+        if (! array_key_exists('billing_address', $data) && ($street !== '' || $barangay !== '')) {
+            $data['billing_address'] = $street !== '' && $barangay !== ''
+                ? trim($street.', '.$barangay)
+                : ($street !== '' ? $street : $barangay);
+        }
+
         $user->fill($data);
 
         if ($user->isDirty('email')) {
@@ -193,7 +260,7 @@ class UserService
         return DB::transaction(function () use ($user, $data) {
             $updateData = [];
 
-            foreach (['name', 'email', 'address', 'latitude', 'longitude', 'img', 'phone', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'] as $field) {
+            foreach (['name', 'email', 'address', 'img', 'phone', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'] as $field) {
                 if (array_key_exists($field, $data)) {
                     $updateData[$field] = $data[$field];
                 }

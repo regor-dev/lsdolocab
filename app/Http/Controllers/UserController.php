@@ -5,17 +5,20 @@ namespace App\Http\Controllers;
 use App\Http\Requests\User\StoreUserRequest;
 use App\Http\Requests\User\UpdateUserRequest;
 use App\Models\User;
+use App\Services\ImageOptimizationService;
 use App\Services\UserService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class UserController extends Controller
 {
     public function __construct(
-        protected UserService $userService
+        protected UserService $userService,
+        protected ImageOptimizationService $imageService,
     ) {}
 
     /**
@@ -36,24 +39,44 @@ class UserController extends Controller
     /**
      * Serve the stored data-URI avatar as a real, browser-cacheable image so the
      * list page doesn't embed multi-MB base64 strings in every Inertia response.
+     * Also serves files from the public disk when $user->img is a disk path.
      */
     public function avatar(Request $request, User $user): HttpResponse
     {
-        if (! $user->img || ! preg_match('#^data:(image/(?:jpeg|png|webp));base64,(.+)$#s', $user->img, $m)) {
-            abort(404);
+        // Legacy base64 data-URI format
+        if ($user->img && preg_match('#^data:(image/(?:jpeg|png|webp));base64,(.+)$#s', $user->img, $m)) {
+            $response = response('', 200, [
+                'Content-Type' => $m[1],
+                'Cache-Control' => 'private, max-age=86400',
+                'X-Content-Type-Options' => 'nosniff',
+            ])->setEtag(md5($user->id.'|'.$user->updated_at?->timestamp));
+
+            if ($response->isNotModified($request)) {
+                return $response; // 304, no decoding
+            }
+
+            return $response->setContent(base64_decode($m[2]));
         }
 
-        $response = response('', 200, [
-            'Content-Type' => $m[1],
-            'Cache-Control' => 'private, max-age=86400',
-            'X-Content-Type-Options' => 'nosniff',
-        ])->setEtag(md5($user->id.'|'.$user->updated_at?->timestamp));
+        // Disk path format (stored via ImageOptimizationService)
+        if ($user->img && Storage::disk('public')->exists($user->img)) {
+            $file = Storage::disk('public')->get($user->img);
+            $mimeType = Storage::disk('public')->mimeType($user->img);
 
-        if ($response->isNotModified($request)) {
-            return $response; // 304, no decoding
+            $response = response($file, 200, [
+                'Content-Type' => $mimeType,
+                'Cache-Control' => 'private, max-age=86400',
+                'X-Content-Type-Options' => 'nosniff',
+            ])->setEtag(md5($user->id.'|'.$user->updated_at?->timestamp));
+
+            if ($response->isNotModified($request)) {
+                return $response; // 304
+            }
+
+            return $response;
         }
 
-        return $response->setContent(base64_decode($m[2]));
+        abort(404);
     }
 
     /**
@@ -71,7 +94,17 @@ class UserController extends Controller
      */
     public function store(StoreUserRequest $request): RedirectResponse
     {
-        $this->userService->createUser($request->validated());
+        $validated = $request->validated();
+
+        if ($request->hasFile('image')) {
+            try {
+                $validated['img'] = $this->imageService->store($request->file('image'), 'avatars');
+            } catch (\Throwable $e) {
+                // Image processing never blocks account creation.
+            }
+        }
+
+        $this->userService->createUser($validated);
 
         return redirect()->route('user.index')
             ->with('success', 'User created successfully.');
@@ -103,7 +136,27 @@ class UserController extends Controller
      */
     public function update(UpdateUserRequest $request, User $user): RedirectResponse
     {
-        $this->userService->updateUser($user, $request->validated());
+        $validated = $request->validated();
+
+        if ($request->hasFile('image')) {
+            try {
+                if ($user->img && Storage::disk('public')->exists($user->img)) {
+                    Storage::disk('public')->delete($user->img);
+                }
+
+                $validated['img'] = $this->imageService->store($request->file('image'), 'avatars');
+            } catch (\Throwable $e) {
+                // Image processing never blocks profile updates.
+            }
+        } elseif ($request->boolean('remove_image')) {
+            if ($user->img && Storage::disk('public')->exists($user->img)) {
+                Storage::disk('public')->delete($user->img);
+            }
+
+            $validated['img'] = null;
+        }
+
+        $this->userService->updateUser($user, $validated);
 
         return redirect()->route('user.index')
             ->with('success', 'User updated successfully.');

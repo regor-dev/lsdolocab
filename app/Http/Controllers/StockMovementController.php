@@ -15,9 +15,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use App\Models\User;
 use Inertia\Inertia;
 use Inertia\Response;
+use App\Models\Stock;
 
 class StockMovementController extends CrudResourceController
 {
@@ -48,7 +50,7 @@ class StockMovementController extends CrudResourceController
 
     protected function hiddenUiRedirect(): ?string
     {
-        return '/stock';
+        return route('stock.index');
     }
 
     protected function fields(): array
@@ -105,6 +107,7 @@ class StockMovementController extends CrudResourceController
         $validated = $request->validate([
             'product_id' => ['required', 'integer', 'exists:products,id'],
             'quantity_change' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'size' => ['nullable', 'string', 'max:50'],
         ]);
 
         // Force every submission to Stock In (inbound). Clients cannot submit Stock Out.
@@ -117,11 +120,32 @@ class StockMovementController extends CrudResourceController
             (int) $validated['quantity_change'],
         );
 
-        $this->createStockMovementAction->execute($data, auth()->user(), $autoApprove);
+        $movement = $this->createStockMovementAction->execute($data, auth()->user(), $autoApprove);
 
-        return back()->with('success', $autoApprove
+        // Store the normalized size on the movement for display ("US 7.5", "US 7") and per-size approval.
+        if (! empty($validated['size'])) {
+            $movement->size = $this->formatSizeForDisplay($validated['size']);
+            $movement->save();
+        }
+
+        // If auto-approved (Admin), apply the stock update immediately
+        if ($autoApprove) {
+            $this->applyStockUpdate($movement, (int) $validated['quantity_change'], $validated['size'] ?? null);
+        }
+
+        return redirect()->route('stocks.index')->with('success', $autoApprove
             ? 'Stock-In created and approved.'
             : 'Stock-In submitted for approval.');
+    }
+
+    /**
+     * Format a size for display in StockMovement::size with a single "US " prefix.
+     * Ensures "7.5" -> "US 7.5", "US 7" -> "US 7", "us 8.5" -> "US 8.5".
+     */
+    private function formatSizeForDisplay(string $size): string
+    {
+        $normalized = preg_replace('/^US\s+/i', '', trim($size));
+        return 'US ' . $normalized;
     }
 
     public function staffIndex(Request $request): Response
@@ -145,12 +169,102 @@ class StockMovementController extends CrudResourceController
         Gate::authorize('approve', $stockMovement);
 
         try {
-            $this->approveStockMovementAction->execute($stockMovement, auth()->user());
+            $this->applyStockUpdate($stockMovement, (int) $stockMovement->quantity_change, $stockMovement->size);
+
+            // Update the movement's log status
+            $pendingLog = $stockMovement->stockLogs()->where('status', 'pending')->first();
+            if ($pendingLog) {
+                $logData = ['status' => 'approved'];
+                if (Schema::hasColumn('stock_logs', 'approved_by')) {
+                    $logData['approved_by'] = auth()->id();
+                }
+                $pendingLog->update($logData);
+            }
+
+            if (Schema::hasColumn('stock_movements', 'status')) {
+                $stockMovement->update(['status' => 'approved']);
+            }
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
 
         return back()->with('success', 'Stock movement approved.');
+    }
+
+    /**
+     * Apply a stock movement to the product's stock (per-size or aggregate).
+     * Used by both store() (Admin auto-approve) and approve().
+     */
+    private function applyStockUpdate(StockMovement $movement, int $delta, ?string $rawSize): void
+    {
+        $productId = $movement->product_id;
+
+        // Read size safely (column may not exist in older schemas)
+        $size = $rawSize ? $this->normalizeSizeKey($rawSize) : null;
+
+        // Lock the Stock row for this product
+        $stock = Stock::lockForUpdate()->firstOrCreate(
+            ['product_id' => $productId],
+            ['quantity' => 0, 'status' => 'out_of_stock']
+        );
+
+        if ($size !== null && $size !== '') {
+            // Lock the product row for size-stock mutations
+            $product = Product::lockForUpdate()->findOrFail($productId);
+            $sizeStocks = is_array($product->size_stocks) ? $product->size_stocks : [];
+
+            // Find an existing key that normalizes to the same value (e.g. "5" and "US 5" both match "5")
+            $matchedKey = null;
+            foreach ($sizeStocks as $key => $value) {
+                if ($this->normalizeSizeKey((string) $key) === $size) {
+                    $matchedKey = $key;
+                    break;
+                }
+            }
+
+            if ($matchedKey !== null) {
+                $sizeStocks[$matchedKey] = max(0, (int) ($sizeStocks[$matchedKey] ?? 0) + $delta);
+            } elseif ($delta > 0) {
+                // No matching key yet and we are adding stock: register the new size
+                $sizeStocks[$size] = $delta;
+            }
+
+            $product->update(['size_stocks' => $sizeStocks]);
+
+            // Always recalculate stock quantity from the size_stocks sum
+            $newQuantity = array_sum(array_map('intval', $sizeStocks));
+        } else {
+            $newQuantity = max(0, (int) $stock->quantity + $delta);
+        }
+
+        $stock->update([
+            'quantity' => $newQuantity,
+            'status' => $this->statusForQuantity($newQuantity),
+        ]);
+    }
+
+    /**
+     * Normalize a size key for storage in products.size_stocks (strips leading "US " prefix).
+     */
+    private function normalizeSizeKey(string $size): string
+    {
+        return preg_replace('/^US\s+/i', '', trim($size));
+    }
+
+    /**
+     * Determine stock status from total quantity.
+     */
+    private function statusForQuantity(int $quantity): string
+    {
+        if ($quantity <= 0) {
+            return 'out_of_stock';
+        }
+
+        if ($quantity <= 10) { // LOW_STOCK_THRESHOLD
+            return 'low_stock';
+        }
+
+        return 'in_stock';
     }
 
     public function reject(Request $request, string $id): RedirectResponse

@@ -79,11 +79,17 @@ class RoleController extends CrudResourceController
             $uniqueName->ignore($record->getKey());
         }
 
-        return [
+        $rules = [
             'role_name' => ['required', 'string', 'max:255', $uniqueName],
             'permissions' => ['sometimes', 'array'],
             'permissions.*' => ['string', 'exists:permissions,name'],
         ];
+
+        if ($record !== null && in_array($record->name, Role::NAMES, true)) {
+            $rules['role_name'][] = Rule::in(Role::NAMES);
+        }
+
+        return $rules;
     }
 
     protected function searchableColumns(): array
@@ -98,8 +104,21 @@ class RoleController extends CrudResourceController
 
     protected function afterSave(Model $record, ?Model $previous): void
     {
-        $permissions = request()->input('permissions', []);
-        $this->roleService->syncPermissions($record, is_array($permissions) ? $permissions : []);
+        if (request()->has('permissions')) {
+            $permissions = request()->input('permissions', []);
+            $this->roleService->syncPermissions($record, is_array($permissions) ? $permissions : []);
+        }
+    }
+
+    public function destroy(string $id): RedirectResponse
+    {
+        $record = $this->findRecord($id);
+
+        if (in_array($record->name, Role::NAMES, true)) {
+            return redirect($this->indexUrl())->with('error', 'Core roles cannot be deleted.');
+        }
+
+        return parent::destroy($id);
     }
 
     public function index(Request $request): InertiaResponse|RedirectResponse

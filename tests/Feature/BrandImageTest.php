@@ -57,7 +57,7 @@ class BrandImageTest extends TestCase
         $this->get('/admin/brand')
             ->assertInertia(fn ($page) => $page
                 ->component('brand/index')
-                ->has('brands.data.0.image_url')
+                ->has('brands.data.0.logo_url')
                 ->missing('brands.data.0.img'));
     }
 }

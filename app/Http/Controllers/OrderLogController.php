@@ -31,6 +31,11 @@ class OrderLogController extends CrudResourceController
         return 'Order logs';
     }
 
+    protected function indexUrl(): string
+    {
+        return route('orders.index');
+    }
+
     protected function fields(): array
     {
         return [

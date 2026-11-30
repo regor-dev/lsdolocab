@@ -8,6 +8,7 @@ use App\Models\ProductVariant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\ActsAsAdmin;
 use Tests\TestCase;
@@ -30,11 +31,12 @@ class ProductImageTest extends TestCase
         ])->assertRedirect('/admin/product');
 
         $product = Product::query()->firstOrFail();
-        $this->assertStringStartsWith('data:image/png;base64,', $product->img);
-        $this->assertSame(
-            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'),
-            base64_decode(substr($product->img, strlen('data:image/png;base64,'))),
-        );
+        $this->assertStringStartsWith('products/', $product->img);
+        $this->assertStringEndsWith('.webp', $product->img);
+        $this->assertTrue(Storage::disk('public')->exists($product->img));
+        $this->assertSame('image/webp', image_type_to_mime_type(
+            getimagesize(Storage::disk('public')->path($product->img))[2]
+        ));
     }
 
     public function test_non_image_files_are_rejected(): void
@@ -45,7 +47,7 @@ class ProductImageTest extends TestCase
             'brand_id' => Brand::factory()->create()->id,
             'product_var_id' => ProductVariant::factory()->create()->id,
             'name' => 'Test product',
-            'image' => UploadedFile::fake()->createWithContent('not-an-image.png', 'not an image'),
+            'image' => UploadedFile::fake()->createWithContent('not-an-image.txt', 'not an image'),
         ])->assertSessionHasErrors('image');
 
         $this->assertDatabaseCount('products', 0);
@@ -81,14 +83,19 @@ class ProductImageTest extends TestCase
             ->component('product/index')
             ->has('products.data.0.image_url')
             ->missing('products.data.0.img')
-            ->where('products.data.0.brand.image_url', $brand->image_url));
+            ->where('products.data.0.brand.logo_url', $brand->logo_url));
     }
 
     private function pngFile(): UploadedFile
     {
-        return UploadedFile::fake()->createWithContent(
-            'product.png',
-            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'),
-        );
+        $im = imagecreatetruecolor(64, 64);
+        $white = imagecolorallocate($im, 255, 255, 255);
+        imagefilledrectangle($im, 0, 0, 63, 63, $white);
+        ob_start();
+        imagepng($im);
+        $contents = ob_get_clean();
+        imagedestroy($im);
+
+        return UploadedFile::fake()->createWithContent('product.png', $contents);
     }
 }

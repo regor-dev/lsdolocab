@@ -13,7 +13,7 @@ class UserLocationTest extends TestCase
     use RefreshDatabase;
     use ActsAsAdmin;
 
-    public function test_user_coordinates_are_validated_and_saved(): void
+    public function test_user_coordinates_are_not_stored_on_users_table(): void
     {
         $this->actingAsAdmin();
         $role = Role::factory()->create();
@@ -30,19 +30,9 @@ class UserLocationTest extends TestCase
         ])->assertRedirect('/admin/user');
 
         $user = User::query()->where('email', 'mapped-user@example.com')->firstOrFail();
-        $this->assertEquals(14.5995, (float) $user->latitude);
-        $this->assertEquals(120.9842, (float) $user->longitude);
 
-        $this->post('/admin/user', [
-            'name' => 'Invalid Map User',
-            'email' => 'invalid-map-user@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
-            'role_id' => $role->id,
-            'latitude' => '91',
-            'longitude' => '181',
-        ])->assertSessionHasErrors(['latitude', 'longitude']);
-
-        $this->assertDatabaseMissing('users', ['email' => 'invalid-map-user@example.com']);
+        // users.latitude / users.longitude were dropped; coordinates now live on saved_addresses.
+        $this->assertNull($user->latitude);
+        $this->assertNull($user->longitude);
     }
 }

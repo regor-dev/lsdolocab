@@ -7,14 +7,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
-import SavedAddressCard from '@/components/checkout/SavedAddressCard';
+import { zipCodes as baseZipCodes } from '@/components/checkout/SavedAddressCard';
 import AppLayout from '@/layouts/app-layout';
+import { parseStoredAddress } from '@/lib/addressFormatter';
 import { type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
+    Edit,
     Lock,
     Package,
+    Save,
     ShieldCheck,
     ShoppingBag,
     ShoppingCart,
@@ -51,6 +54,7 @@ interface DeliveryAddress {
     name: string;
     phone: string;
     address: string;
+    barangay: string;
     city: string;
     postal_code: string;
     country: string;
@@ -62,6 +66,7 @@ interface CheckoutForm {
     name: string;
     phone: string;
     address: string;
+    barangay: string;
     city: string;
     postal_code: string;
     country: string;
@@ -77,6 +82,32 @@ interface CheckoutProps {
 const cartStorageKey = (userId: number | null): string => (userId ? `lsdolocab.customer-cart-${userId}` : 'lsdolocab.customer-cart');
 const buyNowStorageKey = 'lsdolocab.buy_now';
 const currency = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+
+const extraZipCodes: Record<string, string> = {
+    'City of Victorias': '6119',
+    Victorias: '6119',
+    Manapla: '6120',
+};
+const zipCodes = { ...baseZipCodes, ...extraZipCodes };
+
+function lookupZipCode(city: string): string | undefined {
+    const normalized = city.trim();
+    if (!normalized) return undefined;
+
+    const lower = normalized.toLowerCase();
+
+    // 1. Exact key match (case-insensitive), e.g. "Victorias" or "City of Victorias".
+    for (const [key, zip] of Object.entries(zipCodes)) {
+        if (key.toLowerCase() === lower) return zip;
+    }
+
+    // 2. Key with trailing " city" stripped (case-insensitive), e.g. "Bacolod City".
+    for (const [key, zip] of Object.entries(zipCodes)) {
+        if (key.toLowerCase().replace(/\s*city\s*$/i, '').trim() === lower) return zip;
+    }
+
+    return undefined;
+}
 
 interface BuyNowItem {
     product_id: number;
@@ -183,6 +214,40 @@ function readCart(userId: number | null): CartEntry[] {
     }
 }
 
+function lineAvailableStock(product: StoreProduct | null, size: string): number {
+    if (!product) {
+        return 0;
+    }
+
+    const lookupSize = size || product.variant?.size || '';
+    const sizeStocks = product.size_stocks;
+
+    if (sizeStocks) {
+        let stock = sizeStocks[lookupSize];
+
+        // Match size_stocks keys case- and whitespace-insensitively so a cart
+        // size is not read as 0 merely because its casing differs from the
+        // key stored on the product.
+        if (stock === undefined) {
+            const normalized = lookupSize.trim().toUpperCase();
+            for (const [key, quantity] of Object.entries(sizeStocks)) {
+                if (key.trim().toUpperCase() === normalized) {
+                    stock = quantity;
+                    break;
+                }
+            }
+        }
+
+        if (stock !== undefined) {
+            return stock;
+        }
+    }
+
+    // size_stocks is empty or has no entry for the selected size: fall back to
+    // the backend-reported available stock instead of wrongly showing 0.
+    return product.available_stock > 0 ? product.available_stock : 0;
+}
+
 function ShoeThumbnail({ product }: { product: StoreProduct }) {
     const [imageFailed, setImageFailed] = useState(false);
     const imageUrl = product.image_url ?? product.image;
@@ -203,11 +268,256 @@ function ShoeThumbnail({ product }: { product: StoreProduct }) {
     );
 }
 
+interface AddressFieldProps {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    error?: string | undefined;
+    required?: boolean;
+    autoComplete?: string;
+    type?: string;
+    placeholder?: string;
+}
+
+function AddressField({
+    label,
+    value,
+    onChange,
+    error,
+    required,
+    autoComplete,
+    type = 'text',
+    placeholder,
+}: AddressFieldProps) {
+    const id = `checkout-${label.toLowerCase().replace(/\s+/g, '-')}`;
+    return (
+        <div className="space-y-1.5">
+            <Label
+                htmlFor={id}
+                className={`text-xs font-medium ${error ? 'text-destructive' : ''}`}
+            >
+                {label}{required && ' *'}
+            </Label>
+            <Input
+                id={id}
+                type={type}
+                autoComplete={autoComplete}
+                placeholder={placeholder}
+                className={`h-11 rounded-lg ${error ? 'border-destructive focus:border-destructive focus:ring-destructive' : ''}`}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+            />
+            {error && (
+                <p className="text-destructive mt-1 text-xs font-medium" role="alert">
+                    {error}
+                </p>
+            )}
+        </div>
+    );
+}
+
+interface DeliveryAddressCardProps {
+    values: {
+        name: string;
+        phone: string;
+        address: string;
+        barangay: string;
+        city: string;
+        postal_code: string;
+        country: string;
+    };
+    email: string;
+    onChange: (patch: Partial<CheckoutForm>) => void;
+    errors?: Record<string, string>;
+}
+
+function DeliveryAddressCard({
+    values,
+    email,
+    onChange,
+    errors = {},
+}: DeliveryAddressCardProps) {
+    const { name, phone, address, barangay, city, postal_code, country } = values;
+    const [isEditing, setIsEditing] = useState(false);
+    const [addressSaveError, setAddressSaveError] = useState<string | null>(null);
+    const [savingAddress, setSavingAddress] = useState(false);
+
+    function handleSave() {
+        setAddressSaveError(null);
+        setSavingAddress(true);
+        // Persist the edited delivery address to the customer profile so a
+        // page refresh retains it. PATCH /settings/profile (profile.update).
+        router.patch(
+            '/settings/profile',
+            {
+                name: values.name,
+                phone: values.phone,
+                street: values.address,
+                barangay: values.barangay,
+                city: values.city,
+                postal_code: values.postal_code,
+                country: values.country,
+                email,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setSavingAddress(false);
+                    setIsEditing(false);
+                },
+                onError: (errors) => {
+                    setSavingAddress(false);
+                    const firstError = Object.values(errors).find(
+                        (value): value is string => typeof value === 'string',
+                    );
+                    setAddressSaveError(
+                        firstError ?? 'Unable to save address. Please try again.',
+                    );
+                },
+            },
+        );
+    }
+
+    return (
+        <Card className="rounded-2xl">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                <CardTitle className="text-sm font-semibold leading-none">
+                    Delivery Address
+                </CardTitle>
+                <Button
+                    type="button"
+                    variant={isEditing ? 'outline' : 'default'}
+                    size="sm"
+                    onClick={() => {
+                        if (isEditing) {
+                            handleSave();
+                        } else {
+                            setIsEditing(true);
+                            setAddressSaveError(null);
+                        }
+                    }}
+                    disabled={savingAddress}
+                    className="text-xs"
+                >
+                    {isEditing ? (
+                        <Save className="mr-2 size-3" />
+                    ) : (
+                        <Edit className="mr-2 size-3" />
+                    )}
+                    {isEditing ? (savingAddress ? 'Saving…' : 'Done') : 'Edit'}
+                </Button>
+            </CardHeader>
+
+            {isEditing ? (
+                <CardContent className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <AddressField
+                            label="Full name"
+                            value={name}
+                            autoComplete="name"
+                            onChange={(value) => onChange({ name: value })}
+                            error={errors['billing.name']}
+                            required
+                        />
+                        <AddressField
+                            label="Cellphone number"
+                            value={phone}
+                            autoComplete="tel"
+                            type="tel"
+                            placeholder="0917 123 4567"
+                            onChange={(value) => onChange({ phone: value })}
+                            error={errors['billing.phone']}
+                            required
+                        />
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <AddressField
+                            label="Street address"
+                            value={address}
+                            autoComplete="street-address"
+                            onChange={(value) => onChange({ address: value })}
+                            error={errors['billing.address']}
+                            required
+                        />
+                        <AddressField
+                            label="Barangay"
+                            value={barangay}
+                            onChange={(value) => onChange({ barangay: value })}
+                            error={errors['billing.barangay']}
+                            required
+                        />
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <AddressField
+                            label="City"
+                            value={city}
+                            autoComplete="address-level2"
+                            placeholder="Victorias City"
+                            onChange={(value) => onChange({ city: value })}
+                            error={errors['billing.city']}
+                            required
+                        />
+                        <AddressField
+                            label="Postal code"
+                            value={postal_code}
+                            autoComplete="postal-code"
+                            placeholder="6119"
+                            onChange={(value) => onChange({ postal_code: value })}
+                            error={errors['billing.postal_code']}
+                        />
+                    </div>
+                    <AddressField
+                        label="Country"
+                        value={country}
+                        autoComplete="country-name"
+                        onChange={(value) => onChange({ country: value })}
+                        error={errors['billing.country']}
+                    />
+                </CardContent>
+            ) : (
+                <CardContent className="space-y-3 pt-4">
+                    <div className="flex items-center gap-2">
+                        <span className="font-semibold">{name}</span>
+                        <span className="text-muted-foreground text-xs">|</span>
+                        <span className="text-muted-foreground text-xs">{phone}</span>
+                    </div>
+                    <p className="text-muted-foreground text-sm leading-none">
+                        {[address, barangay, city + (postal_code ? ` ${postal_code}` : ''), country]
+                            .filter(Boolean)
+                            .join(', ')}
+                    </p>
+                </CardContent>
+            )}
+            {addressSaveError && (
+                <Alert variant="destructive" className="mt-4">
+                    <AlertCircle className="mr-2 size-4" />
+                    <AlertTitle>Unable to save address</AlertTitle>
+                    <AlertDescription>{addressSaveError}</AlertDescription>
+                </Alert>
+            )}
+        </Card>
+    );
+}
+
 export default function Checkout({ products = [], deliveryAddress }: CheckoutProps) {
     const page = usePage<SharedData>();
     const auth = page.props.auth;
     const user = auth?.user;
     const address = deliveryAddress ?? ({} as DeliveryAddress);
+    // Stored address may arrive as raw JSON (e.g. billing_address saved as
+    // {"street":..., "barangay":..., "city":..., "province":..., ...}). Parse
+    // it safely so the delivery form can prefill Province, City, Barangay
+    // and Street from the stored record.
+    const storedAddress = useMemo(
+        () => (deliveryAddress ? parseStoredAddress(deliveryAddress) : null),
+        [deliveryAddress],
+    );
+
+    // The profile address (deliveryAddress.address) may itself be raw JSON,
+    // e.g. {"street":"...","barangay":"...","city":"...","province":"...","country":"..."}.
+    // Parse it safely so the "Street address / Barangay" input pre-fills from
+    // the stored customer profile instead of exposing raw JSON or staying blank.
+    const profileAddress = useMemo(() => parseStoredAddress(address.address), [address.address]);
 
     const productsById = useMemo(() => new Map((Array.isArray(products) ? products : []).map((product) => [product.id, product])), [products]);
 
@@ -221,15 +531,15 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
         return {
             name: address.name ?? user?.billing_name ?? user?.name ?? '',
             phone: address.phone ?? user?.cellphone_number ?? '',
-            address: address.address ?? user?.billing_address ?? user?.address ?? '',
-            city: address.city ?? '',
-            postal_code: address.postal_code ?? '',
-            country: address.country ?? 'Philippines',
+            address: storedAddress?.street ?? profileAddress.street ?? address.address ?? user?.billing_address ?? user?.address ?? '',
+            barangay: storedAddress?.barangay ?? profileAddress.barangay ?? address.barangay ?? '',
+            city: storedAddress?.city ?? address.city ?? '',
+            postal_code: storedAddress?.postal_code ?? address.postal_code ?? '',
+            country: storedAddress?.country ?? address.country ?? 'Philippines',
             payment_method: address.payment_method ?? defaultPaymentMethod,
             payment_reference: address.payment_reference ?? '',
         };
     });
-
     const searchParams = useMemo(() => {
         if (typeof window === 'undefined') {
             return new URLSearchParams();
@@ -283,12 +593,86 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
         } catch (error) {
             console.error('Unable to save the shopping cart in this browser.', error);
         }
+
+        // Keep the shared header cart count in sync with cart changes made
+        // on this page (the navigation shell re-reads localStorage on this
+        // event).
+        window.dispatchEvent(new Event('storefront-cart-updated'));
     }, [cart, user?.id]);
+
+    useEffect(() => {
+        // In buy-now mode the bag lives in lsdolocab.buy_now, but the shared
+        // header cart count reads lsdolocab.customer-cart[-${userId}]. Mirror
+        // the buy-now item into cart storage so the navigation never shows
+        // "Cart (0)" while items are in the bag, and notify the header shell
+        // to recount from storage.
+        if (!buyNowMode || !buyNowItem) {
+            return;
+        }
+
+        const current = readCart(user?.id ?? null);
+        const alreadyInCart = current.some(
+            (entry) =>
+                entry.product_id === buyNowItem.product_id && entry.size === buyNowItem.size,
+        );
+        if (alreadyInCart) {
+            return;
+        }
+
+        const next = [
+            ...current,
+            {
+                product_id: buyNowItem.product_id,
+                quantity: buyNowItem.quantity,
+                size: buyNowItem.size,
+            },
+        ];
+        try {
+            window.localStorage.setItem(
+                cartStorageKey(user?.id ?? null),
+                JSON.stringify(next),
+            );
+        } catch (error) {
+            console.error('Unable to mirror the buy-now item into the cart.', error);
+            return;
+        }
+        window.dispatchEvent(new Event('storefront-cart-updated'));
+    }, [buyNowMode, buyNowItem, user?.id]);
+
+    useEffect(() => {
+        // Keep the checkout bag in step with the shared cart storage the top
+        // header reads its "Cart (n)" badge from. When another tab or window
+        // changes that storage, re-read it here so the badge can never show
+        // "Cart (0)" while the checkout bag holds items, and never overstate
+        // an emptied bag. Local mutations already write storage and dispatch
+        // 'storefront-cart-updated', which the header shell recounts on.
+        const refreshCart = () => {
+            setCart(readCart(user?.id ?? null));
+        };
+
+        window.addEventListener('storage', refreshCart);
+        return () => window.removeEventListener('storage', refreshCart);
+    }, [user?.id]);
 
     useEffect(() => {
         const ids = new Set(cartLines.map((line) => line.product.id));
         setSelectedIds(ids);
     }, [cartLines]);
+
+    useEffect(() => {
+        // Backfill the postal code from the city lookup when the saved
+        // profile address never captured one (e.g. "Victorias" -> "6119"),
+        // and re-apply when the city is changed or populated during editing.
+        // Never override a postal code the user already has.
+        if (!checkoutData.city || checkoutData.postal_code) {
+            return;
+        }
+
+        const zip = lookupZipCode(checkoutData.city);
+        if (zip) {
+            setCheckoutData((current) => ({ ...current, postal_code: zip }));
+        }
+    }, [checkoutData.city, checkoutData.postal_code]);
 
     function toggleSelect(productId: number) {
         setSelectedIds((current) => {
@@ -368,6 +752,7 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
                     name: checkoutData.name,
                     phone: checkoutData.phone,
                     address: checkoutData.address,
+                    barangay: checkoutData.barangay,
                     city: checkoutData.city,
                     postal_code: checkoutData.postal_code || null,
                     country: checkoutData.country,
@@ -385,6 +770,37 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
                 onSuccess: () => {
                     if (buyNowMode) {
                         clearBuyNowItem();
+                        // Remove the buy-now item mirrored into cart storage
+                        // so the header cart count reflects the real cart.
+                        const cartKey = cartStorageKey(user?.id ?? null);
+                        try {
+                            const stored = window.localStorage.getItem(cartKey);
+                            const current = stored ? JSON.parse(stored) : [];
+                            if (Array.isArray(current)) {
+                                window.localStorage.setItem(
+                                    cartKey,
+                                    JSON.stringify(
+                                        current.filter(
+                                            (entry: {
+                                                product_id?: unknown;
+                                                size?: unknown;
+                                            }) =>
+                                                !(
+                                                    entry.product_id ===
+                                                        buyNowItem!.product_id &&
+                                                    entry.size === buyNowItem!.size
+                                                ),
+                                        ),
+                                    ),
+                                );
+                            }
+                        } catch (error) {
+                            console.error(
+                                'Unable to clear the mirrored buy-now item from the cart.',
+                                error,
+                            );
+                        }
+                        window.dispatchEvent(new Event('storefront-cart-updated'));
                     } else {
                         const purchased = new Set(
                             orderLines.map((entry) => `${entry.product!.id}|${entry.size}`),
@@ -481,23 +897,23 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
                                     <Badge className="flex size-6 items-center justify-center rounded-full p-0 text-xs font-bold">1</Badge>
                                     <h2 className="text-lg font-semibold tracking-tight">Delivery address</h2>
                                 </div>
-                                <SavedAddressCard
-                                    billing={{
-                                        name: checkoutData.name,
-                                        phone: checkoutData.phone,
-                                        address: checkoutData.address,
-                                        city: checkoutData.city,
-                                        postal_code: checkoutData.postal_code,
-                                        country: checkoutData.country,
-                                    }}
-                                    onChange={(field, value) =>
-                                        setCheckoutData((current) => ({
-                                            ...current,
-                                            [field]: value,
-                                        }))
-                                    }
-                                    errors={checkoutErrors}
-                                />
+
+                            <DeliveryAddressCard
+                                email={user?.email ?? ''}
+                                values={{
+                                    name: checkoutData.name,
+                                    phone: checkoutData.phone,
+                                    address: checkoutData.address,
+                                    barangay: checkoutData.barangay,
+                                    city: checkoutData.city,
+                                    postal_code: checkoutData.postal_code,
+                                    country: checkoutData.country,
+                                }}
+                                onChange={(patch) =>
+                                    setCheckoutData((current) => ({ ...current, ...patch }))
+                                }
+                                errors={checkoutErrors}
+                            />
                             </section>
 
                             <Separator />
@@ -672,7 +1088,7 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
                                                             <Badge variant="secondary" className="text-[11px]">
                                                                 Size {size || product?.variant?.size}
                                                             </Badge><Badge variant="outline" className="text-[11px]">
-                                                                {product?.size_stocks?.[size || product?.variant?.size] ?? 0} left
+                                                                {lineAvailableStock(product, size)} left
                                                             </Badge><Badge variant="outline" className="text-[11px]">
                                                                 Qty {quantity}
                                                             </Badge>

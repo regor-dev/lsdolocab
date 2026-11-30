@@ -23,7 +23,11 @@ export default function CustomerHeaderLayout({ children }: { children: React.Rea
         const refreshCartCount = () => setCartCount(getTotalCartCount(userId));
 
         window.addEventListener('storefront-cart-updated', refreshCartCount);
-        return () => window.removeEventListener('storefront-cart-updated', refreshCartCount);
+        window.addEventListener('storage', refreshCartCount);
+        return () => {
+            window.removeEventListener('storefront-cart-updated', refreshCartCount);
+            window.removeEventListener('storage', refreshCartCount);
+        };
     }, [userId]);
 
     return (

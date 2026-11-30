@@ -40,7 +40,7 @@ class RolePermissionTest extends TestCase
             'permissions' => ['product.manage'],
         ]);
 
-        $response->assertRedirect('/role');
+        $response->assertRedirect('/admin/role');
 
         $this->assertSame(['product.manage'], $role->fresh()->permissions->pluck('name')->all());
     }
