@@ -127,6 +127,7 @@ class CompleteProfileRequest extends FormRequest
             'postal_code' => ['nullable', 'string', 'max:30'],
             'billing_postal_code' => ['nullable', 'string', 'max:30'],
             'province' => ['nullable', 'string', Rule::in(['Negros Occidental', 'Negros Oriental'])],
+            'gender' => ['nullable', 'string', 'in:Male,Female,Prefer not to say'],
             // Province/city/barangay/street/zip_code arrive nested inside the
             // `address` JSON posted by complete-profile.tsx, never as top-level
             // fields, so they cannot be required here.

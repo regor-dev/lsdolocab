@@ -41,6 +41,7 @@ class StoreUserRequest extends FormRequest
             'password_confirmation' => 'required|string|min:8',
             'birth_date'            => ['nullable', 'date', 'before:today', 'after_or_equal:'.today()->subYears(100)->toDateString()],
             'address'               => 'nullable|string|max:255',
+            'gender'                => ['nullable', 'string', 'in:Male,Female,Prefer not to say'],
             'role_id'               => 'required|exists:roles,id',
             'image'                 => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:5120', 'dimensions:max_width=4096,max_height=4096'],
         ];

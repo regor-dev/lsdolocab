@@ -22,7 +22,7 @@ class UserService
             $sanitized['img'] = $data['img'];
         }
 
-        foreach (['name', 'address', 'phone', 'cellphone_number', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'] as $field) {
+        foreach (['name', 'address', 'phone', 'cellphone_number', 'gender', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'] as $field) {
             if (array_key_exists($field, $data)) {
                 $sanitized[$field] = is_string($data[$field]) && $data[$field] !== ''
                     ? trim(strip_tags($data[$field]))
@@ -121,6 +121,7 @@ class UserService
                 'password' => Hash::make($data['password']),
                 'birth_date' => $data['birth_date'] ?? null,
                 'age' => $age,
+                'gender' => $data['gender'] ?? null,
                 'address' => $data['address'] ?? null,
                 'img' => $data['img'] ?? null,
                 'phone' => $data['phone'] ?? null,
@@ -204,6 +205,7 @@ class UserService
         $user->forceFill([
             'birth_date' => $birthDate->toDateString(),
             'age' => $birthDate->age,
+            'gender' => $sanitized['gender'] ?? null,
             'address' => $addressForStorage,
             'cellphone_number' => $sanitized['cellphone_number'] ?? null,
             'billing_name' => $sanitized['billing_name'] ?? $user->name,
@@ -260,7 +262,7 @@ class UserService
         return DB::transaction(function () use ($user, $data) {
             $updateData = [];
 
-            foreach (['name', 'email', 'address', 'img', 'phone', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'] as $field) {
+            foreach (['name', 'email', 'address', 'img', 'phone', 'gender', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'] as $field) {
                 if (array_key_exists($field, $data)) {
                     $updateData[$field] = $data[$field];
                 }

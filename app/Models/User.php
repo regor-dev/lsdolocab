@@ -14,7 +14,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password', 'birth_date', 'age', 'address', 'cellphone_number', 'img', 'phone', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'])]
+#[Fillable(['name', 'email', 'password', 'birth_date', 'age', 'gender', 'address', 'cellphone_number', 'img', 'phone', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'])]
 class User extends Authenticatable
 {
     use HasFactory, Notifiable, HasRoles;
@@ -152,7 +152,7 @@ class User extends Authenticatable
 
         return static::query()
             // The list never needs the base64 `img` blob or billing/payment columns.
-            ->select(['id', 'name', 'email', 'age', 'address', 'created_at', 'updated_at'])
+            ->select(['id', 'name', 'email', 'age', 'gender', 'address', 'created_at', 'updated_at'])
             ->selectRaw('(img IS NOT NULL) AS has_img')
             ->withCasts(['has_img' => 'boolean'])
             ->with('roles:id,name')

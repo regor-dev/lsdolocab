@@ -113,13 +113,13 @@ class DatabaseSeeder extends Seeder
     private function seedUsers(array $roles): array
     {
         $usersData = [
-            ['name' => 'System Admin', 'email' => 'admin@gmail.com', 'password' => 'qwerty123', 'age' => 35, 'address' => 'Central Office', 'role' => Role::ADMIN],
-            ['name' => 'Morgan Lee', 'email' => 'morgan.staff@example.com', 'password' => 'password', 'age' => 29, 'address' => 'North District', 'role' => Role::STAFF],
-            ['name' => 'Alex Rivera', 'email' => 'alex.staff@example.com', 'password' => 'password', 'age' => 32, 'address' => 'East District', 'role' => Role::STAFF],
-            ['name' => 'Sam Carter', 'email' => 'sam.staff@example.com', 'password' => 'password', 'age' => 31, 'address' => 'South District', 'role' => Role::STAFF],
-            ['name' => 'Jamie Park', 'email' => 'jamie.customer@example.com', 'password' => 'password', 'age' => 24, 'address' => 'West District', 'role' => Role::CUSTOMER],
-            ['name' => 'Taylor Reed', 'email' => 'taylor.customer@example.com', 'password' => 'password', 'age' => 27, 'address' => 'Harbor District', 'role' => Role::CUSTOMER],
-            ['name' => 'Casey Johnson', 'email' => 'casey.customer@example.com', 'password' => 'password', 'age' => 30, 'address' => 'Central District', 'role' => Role::CUSTOMER],
+            ['name' => 'System Admin', 'email' => 'admin@gmail.com', 'password' => 'qwerty123', 'age' => 35, 'address' => 'Central Office', 'role' => Role::ADMIN, 'gender' => 'Male'],
+            ['name' => 'Morgan Lee', 'email' => 'morgan.staff@example.com', 'password' => 'password', 'age' => 29, 'address' => 'North District', 'role' => Role::STAFF, 'gender' => 'Female'],
+            ['name' => 'Alex Rivera', 'email' => 'alex.staff@example.com', 'password' => 'password', 'age' => 32, 'address' => 'East District', 'role' => Role::STAFF, 'gender' => 'Male'],
+            ['name' => 'Sam Carter', 'email' => 'sam.staff@example.com', 'password' => 'password', 'age' => 31, 'address' => 'South District', 'role' => Role::STAFF, 'gender' => 'Prefer not to say'],
+            ['name' => 'Jamie Park', 'email' => 'jamie.customer@example.com', 'password' => 'password', 'age' => 24, 'address' => 'West District', 'role' => Role::CUSTOMER, 'gender' => 'Female'],
+            ['name' => 'Taylor Reed', 'email' => 'taylor.customer@example.com', 'password' => 'password', 'age' => 27, 'address' => 'Harbor District', 'role' => Role::CUSTOMER, 'gender' => 'Male'],
+            ['name' => 'Casey Johnson', 'email' => 'casey.customer@example.com', 'password' => 'password', 'age' => 30, 'address' => 'Central District', 'role' => Role::CUSTOMER, 'gender' => 'Prefer not to say'],
         ];
 
         // Default demo accounts with known credentials
@@ -160,6 +160,7 @@ class DatabaseSeeder extends Seeder
                 'password' => $data['password'], // hashed by the User model's `hashed` cast
                 'birth_date' => now()->subYears($data['age'])->toDateString(),
                 'age' => $data['age'],
+                'gender' => $data['gender'] ?? 'Prefer not to say',
                 'address' => $data['address'],
                 // User::hasCompletedProfile() requires this. Without it every seeded
                 // customer is redirected to /profile/complete on each request.
@@ -194,6 +195,7 @@ class DatabaseSeeder extends Seeder
                     'password' => Hash::make($data['password']),
                     'birth_date' => now()->subYears($data['age'])->toDateString(),
                     'age' => $data['age'],
+                    'gender' => 'Prefer not to say',
                     'address' => $data['address'],
                     'cellphone_number' => '0917'.str_pad((string) rand(1000000, 9999999), 7, '0', STR_PAD_LEFT),
                     'email_verified_at' => now(),

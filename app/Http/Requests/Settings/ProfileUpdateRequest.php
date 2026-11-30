@@ -42,8 +42,9 @@ class ProfileUpdateRequest extends FormRequest
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
             'phone' => ['nullable', 'string', 'max:30'],
-            'cellphone_number' => ['nullable', 'string', 'max:30'],
-            'billing_name' => ['nullable', 'string', 'max:255'],
+                        'cellphone_number' => ['nullable', 'string', 'max:30'],
+                        'gender' => ['nullable', 'string', 'in:Male,Female,Prefer not to say'],
+                        'billing_name' => ['nullable', 'string', 'max:255'],
             'payment_method' => ['nullable', 'string', 'max:50', Rule::in(['gcash', 'cod', 'counter'])],
             'payment_reference' => ['nullable', 'string', 'max:100'],
         ];

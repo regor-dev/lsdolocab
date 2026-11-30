@@ -21,6 +21,7 @@ return new class extends Migration
             $table->timestamp('email_verified_at')->nullable() ;
             $table->string('password');
             $table->integer('age')->nullable();
+            $table->string('gender', 32)->nullable();
             $table->string('address')->nullable();
             $table->string('billing_name')->nullable()->after('address');
             $table->string('billing_address')->nullable()->after('billing_name');
