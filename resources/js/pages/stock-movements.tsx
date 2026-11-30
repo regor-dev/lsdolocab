@@ -44,12 +44,22 @@ const statusColors: Record<string, string> = {
   rejected: 'bg-rose-100 text-rose-800',
 };
 
-const isAdmin = (user: any) =>
-  user?.roles?.some((r: any) => r.name === 'Admin' || r.role_name === 'Admin');
+type Role = {
+  id: number;
+  name: string | null;
+  role_name: string | null;
+};
 
-const isStaffOrAdmin = (user: any) =>
+type AuthUser = {
+  roles?: Role[] | null;
+} | null | undefined;
+
+const isAdmin = (user: AuthUser) =>
+  user?.roles?.some((r: Role) => r.name === 'Admin' || r.role_name === 'Admin');
+
+const isStaffOrAdmin = (user: AuthUser) =>
   user?.roles?.some(
-    (r: any) => r.role_name === 'Staff' || r.role_name === 'Admin' || r.name === 'Staff' || r.name === 'Admin',
+    (r: Role) => r.role_name === 'Staff' || r.role_name === 'Admin' || r.name === 'Staff' || r.name === 'Admin',
   );
 
 export default function StockMovementsPage() {

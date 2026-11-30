@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import type { SharedData } from '@/types';
 import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -298,17 +299,17 @@ export default function StocksIndex({
     productStocks = [],
     auth: propAuth,
 }: Props) {
-    const pageProps = usePage().props as any;
-    const auth = propAuth ?? pageProps.auth ?? {};
+    const pageProps = usePage<SharedData>().props;
+    const auth = propAuth ?? pageProps.auth ?? { user: null, roles: [], permissions: [] };
 
-    const rawRoles = [
-        ...(Array.isArray(auth?.roles) ? auth.roles : []),
-        ...(Array.isArray(auth?.user?.roles) ? auth.user.roles : []),
+    const rawRoles: ({ id: number; role_name?: string; name?: string } | string)[] = [
+        ...(Array.isArray(auth?.roles) ? (auth.roles as string[]) : []),
+        ...(Array.isArray(auth?.user?.roles) ? (auth.user.roles as { id: number; role_name?: string; name?: string }[]) : []),
         ...(auth?.user?.role ? [auth.user.role] : []),
     ];
 
-    const isAdmin = rawRoles.some((r: any) => {
-        const name = typeof r === 'string' ? r : r?.name;
+    const isAdmin = rawRoles.some((r) => {
+        const name = typeof r === 'string' ? r : r?.name ?? r?.role_name;
         return typeof name === 'string' && name.toLowerCase() === 'admin';
     });
 
@@ -452,11 +453,11 @@ export default function StocksIndex({
         );
     }
 
-    const stockList: StockRecord[] = Array.isArray(stocks)
-        ? stocks
-        : Array.isArray(stocks?.data)
-          ? stocks.data
-          : [];
+    const stockList: StockRecord[] = useMemo(() => {
+        if (Array.isArray(stocks)) return stocks;
+        if (Array.isArray(stocks?.data)) return stocks.data;
+        return [];
+    }, [stocks]);
 
     const movementPagination: PaginatedData<StockMovementRecord> = Array.isArray(movements)
         ? { data: movements }
@@ -1109,7 +1110,7 @@ export default function StocksIndex({
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleUpdateStock} className="space-y-4">
-                        <SizeStockEditor rows={editSizeRows} setRows={setEditSizeRows} />
+                        <SizeStockEditor rows={editSizeRows} setRows={setEditSizeRows} availableSizes={editAvailableSizes} />
 
                         <DialogFooter>
                             <Button
