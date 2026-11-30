@@ -45,6 +45,9 @@ export default function CustomerHeaderLayout({ children }: { children: React.Rea
                         <Link className="hover:text-muted-foreground transition-colors" href={route('shop')}>
                             Shop
                         </Link>
+                        <Link className="hover:text-muted-foreground transition-colors" href={route('about')}>
+                            About
+                        </Link>
                         <Link className="hover:text-muted-foreground transition-colors" href={route('orders.history')}>
                             Order history
                         </Link>

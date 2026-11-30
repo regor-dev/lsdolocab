@@ -23,6 +23,7 @@ interface UserData {
     birth_date?: string | null;
     age?: number | null;
     address?: string | null;
+    gender?: string | null;
     latitude?: number | string | null;
     longitude?: number | string | null;
     img?: string | null;
@@ -62,6 +63,7 @@ export default function UserEdit({ user, roles = [] }: UserEditProps) {
         birth_date: formattedBirthDate,
         age: user.birth_date ? calculateAge(formattedBirthDate) : user.age ? String(user.age) : '',
         address: user.address || '',
+        gender: user.gender || '',
         latitude: user.latitude === null || user.latitude === undefined ? '' : String(user.latitude),
         longitude: user.longitude === null || user.longitude === undefined ? '' : String(user.longitude),
         role_id: currentRoleId,
@@ -230,6 +232,24 @@ export default function UserEdit({ user, roles = [] }: UserEditProps) {
                                         </SelectContent>
                                     </Select>
                                     {errors.role_id && <p className="text-destructive text-xs">{errors.role_id}</p>}
+                                </div>
+
+                                {/* GENDER SELECT */}
+                                <div className="space-y-2">
+                                    <Label>
+                                        Gender <span className="text-destructive">*</span>
+                                    </Label>
+                                    <Select value={data.gender} onValueChange={(val) => setData('gender', val)}>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select Gender" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="male">Male</SelectItem>
+                                            <SelectItem value="female">Female</SelectItem>
+                                            <SelectItem value="prefer_not_to_say">Prefer not to say</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    {errors.gender && <p className="text-destructive text-xs">{errors.gender}</p>}
                                 </div>
 
                                 {/* BIRTH DATE INPUT */}

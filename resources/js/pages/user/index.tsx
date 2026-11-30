@@ -31,6 +31,7 @@ export interface User {
     email: string;
     age?: number | null;
     address?: string | null;
+    gender?: string | null;
     img?: string | null;
     has_img?: boolean;
     updated_at?: string;
@@ -160,9 +161,10 @@ export default function UserIndex({ users, filters, roles = [] }: UserIndexProps
                             <Table className="w-full">
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead className="w-[35%]">User Name</TableHead>
-                                        <TableHead className="w-[25%]">Email Address</TableHead>
-                                        <TableHead className="w-[20%]">System Role</TableHead>
+                                        <TableHead className="w-[30%]">User Name</TableHead>
+                                        <TableHead className="w-[20%]">Email Address</TableHead>
+                                        <TableHead className="w-[15%]">Gender</TableHead>
+                                        <TableHead className="w-[15%]">System Role</TableHead>
                                         <TableHead className="w-[20%] text-right">Actions</TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -193,6 +195,11 @@ export default function UserIndex({ users, filters, roles = [] }: UserIndexProps
                                                         <Mail className="text-muted-foreground h-3.5 w-3.5" />
                                                         {u.email}
                                                     </span>
+                                                </TableCell>
+                                                <TableCell>
+                                                    <Badge variant="outline" className="font-normal capitalize">
+                                                        {u.gender ?? 'Not specified'}
+                                                    </Badge>
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="flex flex-wrap gap-1">

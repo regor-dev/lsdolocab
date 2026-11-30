@@ -16,6 +16,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Cache;
 use App\Models\User;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -101,42 +103,64 @@ class StockMovementController extends CrudResourceController
     }
 
     public function store(Request $request): RedirectResponse
-    {
-        Gate::authorize('create', StockMovement::class);
+        {
+            Gate::authorize('create', StockMovement::class);
 
-        $validated = $request->validate([
-            'product_id' => ['required', 'integer', 'exists:products,id'],
-            'quantity_change' => ['required', 'integer', 'min:1', 'max:1000000'],
-            'size' => ['nullable', 'string', 'max:50'],
-        ]);
+            $validated = $request->validate([
+                'product_id' => ['required', 'integer', 'exists:products,id'],
+                'quantity_change' => ['required', 'integer', 'min:1', 'max:1000000'],
+                'size' => ['nullable', 'string', 'max:50'],
+            ]);
 
-        // Force every submission to Stock In (inbound). Clients cannot submit Stock Out.
-        $stockInType = MovementType::where('movement_status', 'stock in')->firstOrFail();
+            // Force every submission to Stock In (inbound). Clients cannot submit Stock Out.
+            $stockInType = MovementType::where('movement_status', 'stock in')->firstOrFail();
 
-        $autoApprove = auth()->user()->hasRole('Admin');
-        $data = new StockMovementData(
-            (int) $validated['product_id'],
-            (int) $stockInType->id,
-            (int) $validated['quantity_change'],
-        );
+            $isAdmin = auth()->user()->hasRole('Admin');
+            $autoApprove = $isAdmin;
 
-        $movement = $this->createStockMovementAction->execute($data, auth()->user(), $autoApprove);
+            // Non-Admin (Staff) can only submit Stock In with positive quantity.
+            // The frontend only shows Stock In, but we enforce it server-side as well.
+            if (! $isAdmin) {
+                // quantity_change is already validated min:1, but be explicit
+                if ((int) $validated['quantity_change'] <= 0) {
+                    throw ValidationException::withMessages([
+                        'quantity_change' => 'Staff can only submit Stock In requests.',
+                    ]);
+                }
+                // Ensure movement type is Stock In (already forced above, but defensive)
+                $requestedTypeId = $request->integer('movement_id');
+                if ($requestedTypeId && $requestedTypeId !== $stockInType->id) {
+                    throw ValidationException::withMessages([
+                        'movement_id' => 'Staff can only submit Stock In requests.',
+                    ]);
+                }
+            }
 
-        // Store the normalized size on the movement for display ("US 7.5", "US 7") and per-size approval.
-        if (! empty($validated['size'])) {
-            $movement->size = $this->formatSizeForDisplay($validated['size']);
-            $movement->save();
+            $data = new StockMovementData(
+                (int) $validated['product_id'],
+                (int) $stockInType->id,
+                (int) $validated['quantity_change'],
+            );
+
+            $movement = $this->createStockMovementAction->execute($data, auth()->user(), $autoApprove);
+
+            // Store the normalized size on the movement for display ("US 7.5", "US 7") and per-size approval.
+            if (! empty($validated['size'])) {
+                $movement->size = $this->formatSizeForDisplay($validated['size']);
+                $movement->save();
+            }
+
+            // If auto-approved (Admin), apply the stock update immediately
+            // Only call applyStockUpdate when a size is provided (per-size stock).
+            // When no size is provided, CreateStockMovementAction already increments aggregate stocks.quantity.
+            if ($autoApprove && ! empty($validated['size'])) {
+                $this->applyStockUpdate($movement, (int) $validated['quantity_change'], $validated['size'] ?? null);
+            }
+
+            return redirect()->route('stocks.index')->with('success', $autoApprove
+                ? 'Stock-In created and approved.'
+                : 'Stock-In submitted for approval.');
         }
-
-        // If auto-approved (Admin), apply the stock update immediately
-        if ($autoApprove) {
-            $this->applyStockUpdate($movement, (int) $validated['quantity_change'], $validated['size'] ?? null);
-        }
-
-        return redirect()->route('stocks.index')->with('success', $autoApprove
-            ? 'Stock-In created and approved.'
-            : 'Stock-In submitted for approval.');
-    }
 
     /**
      * Format a size for display in StockMovement::size with a single "US " prefix.
@@ -164,32 +188,35 @@ class StockMovementController extends CrudResourceController
     }
 
     public function approve(Request $request, string $id): RedirectResponse
-    {
-        $stockMovement = StockMovement::findOrFail($id);
-        Gate::authorize('approve', $stockMovement);
+        {
+            $stockMovement = StockMovement::findOrFail($id);
+            Gate::authorize('approve', $stockMovement);
 
-        try {
-            $this->applyStockUpdate($stockMovement, (int) $stockMovement->quantity_change, $stockMovement->size);
+            try {
+                $this->applyStockUpdate($stockMovement, (int) $stockMovement->quantity_change, $stockMovement->size);
 
-            // Update the movement's log status
-            $pendingLog = $stockMovement->stockLogs()->where('status', 'pending')->first();
-            if ($pendingLog) {
-                $logData = ['status' => 'approved'];
-                if (Schema::hasColumn('stock_logs', 'approved_by')) {
-                    $logData['approved_by'] = auth()->id();
+                // Update the movement's log status
+                $pendingLog = $stockMovement->stockLogs()->where('status', 'pending')->first();
+                if ($pendingLog) {
+                    $logData = ['status' => 'approved'];
+                    if (Schema::hasColumn('stock_logs', 'approved_by')) {
+                        $logData['approved_by'] = auth()->id();
+                    }
+                    $pendingLog->update($logData);
                 }
-                $pendingLog->update($logData);
+
+                if (Schema::hasColumn('stock_movements', 'status')) {
+                    $stockMovement->update(['status' => 'approved']);
+                }
+            } catch (\Throwable $e) {
+                return back()->with('error', $e->getMessage());
             }
 
-            if (Schema::hasColumn('stock_movements', 'status')) {
-                $stockMovement->update(['status' => 'approved']);
-            }
-        } catch (\Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            // Flush cache so customer storefront & dashboard see updated quantities immediately
+            Cache::flush();
+
+            return back()->with('success', 'Stock movement approved.');
         }
-
-        return back()->with('success', 'Stock movement approved.');
-    }
 
     /**
      * Apply a stock movement to the product's stock (per-size or aggregate).

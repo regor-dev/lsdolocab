@@ -222,29 +222,21 @@ function lineAvailableStock(product: StoreProduct | null, size: string): number 
     const lookupSize = size || product.variant?.size || '';
     const sizeStocks = product.size_stocks;
 
-    if (sizeStocks) {
-        let stock = sizeStocks[lookupSize];
+    const normalizeSize = (s: string): string =>
+        s.trim().replace(/^us\s*/i, '').toUpperCase();
 
-        // Match size_stocks keys case- and whitespace-insensitively so a cart
-        // size is not read as 0 merely because its casing differs from the
-        // key stored on the product.
-        if (stock === undefined) {
-            const normalized = lookupSize.trim().toUpperCase();
-            for (const [key, quantity] of Object.entries(sizeStocks)) {
-                if (key.trim().toUpperCase() === normalized) {
-                    stock = quantity;
-                    break;
-                }
+    if (sizeStocks && Object.keys(sizeStocks).length > 0) {
+        const normalizedRequested = normalizeSize(lookupSize);
+        for (const [key, quantity] of Object.entries(sizeStocks)) {
+            if (normalizeSize(key) === normalizedRequested) {
+                return quantity;
             }
         }
-
-        if (stock !== undefined) {
-            return stock;
-        }
+        // Size not found in size_stocks: return 0 (not available in this size)
+        return 0;
     }
 
-    // size_stocks is empty or has no entry for the selected size: fall back to
-    // the backend-reported available stock instead of wrongly showing 0.
+    // size_stocks is empty: fall back to the backend-reported available stock.
     return product.available_stock > 0 ? product.available_stock : 0;
 }
 
@@ -802,13 +794,38 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
                         }
                         window.dispatchEvent(new Event('storefront-cart-updated'));
                     } else {
-                        const purchased = new Set(
-                            orderLines.map((entry) => `${entry.product!.id}|${entry.size}`),
-                        );
-                        setCart((current) =>
-                            current.filter((entry) => !purchased.has(`${entry.product_id}|${entry.size}`)),
-                        );
-                    }
+                                            const normalizeSize = (s: string): string =>
+                                                s.trim().replace(/^us\s*/i, '').toUpperCase();
+                                            const purchased = new Set(
+                                                orderLines.map((entry) => `${entry.product!.id}|${normalizeSize(entry.size)}`),
+                                            );
+                                            // Update React state
+                                            setCart((current) =>
+                                                current.filter((entry) => !purchased.has(`${entry.product_id}|${normalizeSize(entry.size)}`)),
+                                            );
+                                            // Persist to localStorage so the header badge updates immediately on redirect
+                                            if (typeof window !== 'undefined') {
+                                                const cartKey = cartStorageKey(user?.id ?? null);
+                                                try {
+                                                    const stored = window.localStorage.getItem(cartKey);
+                                                    const current = stored ? JSON.parse(stored) : [];
+                                                    if (Array.isArray(current)) {
+                                                        window.localStorage.setItem(
+                                                            cartKey,
+                                                            JSON.stringify(
+                                                                current.filter(
+                                                                    (entry: { product_id?: unknown; size?: unknown }) =>
+                                                                        !purchased.has(`${entry.product_id}|${normalizeSize(String(entry.size ?? ''))}`),
+                                                                ),
+                                                            ),
+                                                        );
+                                                    }
+                                                } catch (error) {
+                                                    console.error('Unable to clear purchased items from cart storage.', error);
+                                                }
+                                                window.dispatchEvent(new Event('storefront-cart-updated'));
+                                            }
+                                        }
                     setSelectedIds(new Set());
                     setCheckoutError(null);
                     setCheckoutErrors({});

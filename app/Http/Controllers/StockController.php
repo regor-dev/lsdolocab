@@ -17,6 +17,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -181,6 +182,9 @@ class StockController extends CrudResourceController
             $this->adjustStock((int) $validated['product_id'], $validated);
         });
 
+        // Flush cache so customer storefront & dashboard see updated quantities immediately
+        Cache::flush();
+
         return redirect()->route('stocks.index')->with('success', 'Stock record saved.');
     }
 
@@ -225,6 +229,9 @@ class StockController extends CrudResourceController
             $this->adjustStock($stock->product_id, $validated, true);
         });
 
+        // Flush cache so customer storefront & dashboard see updated quantities immediately
+        Cache::flush();
+
         return redirect()->route('stocks.index')->with('success', 'Stock record updated.');
     }
 
@@ -245,6 +252,9 @@ class StockController extends CrudResourceController
         if ($stock) {
             $stock->delete();
         }
+
+        // Flush cache so customer storefront & dashboard see updated quantities immediately
+        Cache::flush();
 
         return redirect()->route('stocks.index')->with('success', 'Stock record deleted.');
     }

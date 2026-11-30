@@ -41,10 +41,10 @@ class DatabaseSeederTest extends TestCase
             );
         }
 
-        $this->assertSame(11, DB::table('users')->count()); // 7 seeded + 4 NegrosUserSeeder accounts
-        $this->assertSame(11, DB::table('role_user')->count()); // 7 seeded + 4 NegrosUserSeeder role links
+        $this->assertSame(13, DB::table('users')->count()); // 7 seeded + 4 NegrosUserSeeder + 2 default accounts
+                $this->assertSame(13, DB::table('role_user')->count()); // 7 seeded + 4 NegrosUserSeeder + 2 default accounts role links
 
-        foreach (['Staff' => 4, 'Customer' => 4, 'Admin' => 2] as $roleName => $expectedCount) {
+                foreach (['Staff' => 5, 'Customer' => 5, 'Admin' => 2] as $roleName => $expectedCount) {
             $roleId = DB::table('roles')->where('name', $roleName)->value('id');
             $this->assertSame(
                 $expectedCount,
@@ -102,6 +102,6 @@ class DatabaseSeederTest extends TestCase
         // (taylor.customer@example.com), so it receives no role.
         $this->assertFalse($legacyManager->fresh()->hasRole('Customer'));
 
-        $this->assertDatabaseCount('users', 13); // 7 seeded + 4 NegrosUserSeeder + 2 legacy
+        $this->assertDatabaseCount('users', 15); // 7 seeded + 4 NegrosUserSeeder + 2 default + 2 legacy
     }
 }

@@ -5,6 +5,7 @@
 use Inertia\Inertia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AboutController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\BrandController;
@@ -29,6 +30,9 @@ use App\Services\Location\PhilippineLocationService;
 Route::get('/', function () {
     return Inertia::render('welcome');
 })->name('home');
+
+Route::get('/about', [AboutController::class, 'index'])->name('about');
+Route::post('/about/reviews', [AboutController::class, 'store'])->name('about.reviews.store');
 
 Route::middleware(['auth'])->group(function () {
     Route::get('profile/complete', [ProfileCompletionController::class, 'edit'])->name('profile.complete');

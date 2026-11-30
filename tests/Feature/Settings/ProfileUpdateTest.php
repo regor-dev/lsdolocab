@@ -33,11 +33,6 @@ class ProfileUpdateTest extends TestCase
                 'phone' => '09171234567',
                 'cellphone_number' => '09171234567',
                 'address' => '123 Street',
-                'billing_name' => 'Test User',
-                'billing_address' => '123 Billing Street',
-                'billing_city' => 'Manila',
-                'billing_postal_code' => '1000',
-                'billing_country' => 'Philippines',
                 'payment_method' => 'gcash',
                 'payment_reference' => 'GCASH-REF-1',
             ]);
@@ -51,7 +46,6 @@ class ProfileUpdateTest extends TestCase
         $this->assertSame('Test User', $user->name);
         $this->assertSame('test@example.com', $user->email);
         $this->assertSame('09171234567', $user->phone);
-        $this->assertSame('123 Billing Street', $user->billing_address);
         $this->assertSame('gcash', $user->payment_method);
         $this->assertNull($user->email_verified_at);
     }

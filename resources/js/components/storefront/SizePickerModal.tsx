@@ -14,7 +14,10 @@ import { router, usePage } from '@inertiajs/react';
 import { Minus, Package, Plus, ShoppingCart, Truck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-const DEFAULT_SIZES = ['7', '8', '9', '10', '11', '12'] as const;
+const DEFAULT_SIZES = [
+    '5', '5.5', '6', '6.5', '7', '7.5', '8', '8.5', '9', '9.5',
+    '10', '10.5', '11', '11.5', '12', '12.5', '13', '14', '15',
+] as const;
 
 export interface SizePickerProduct {
     id: number | string;
@@ -63,14 +66,12 @@ function normalizeSizeStocks(
 
 function getAvailableSizes(sizeStock: Record<string, number>): string[] {
     const sizes = new Set<string>();
-    // Always include default sizes
+    // Always include all default sizes (full US scale with half sizes)
     DEFAULT_SIZES.forEach((s) => sizes.add(s));
-    // Add size 6 if in stock
-    if ((sizeStock['6'] ?? 0) > 0) sizes.add('6');
-    // Add half sizes if in stock
-    const halfSizes = ['7.5', '8.5', '9.5', '10.5'];
-    halfSizes.forEach((s) => {
-        if ((sizeStock[s] ?? 0) > 0) sizes.add(s);
+    // Add any extra size keys present in size_stocks so no stocked size is hidden
+    Object.keys(sizeStock).forEach((key) => {
+        const normalized = normalizeSize(key);
+        if (normalized) sizes.add(normalized);
     });
     // Sort numerically
     return Array.from(sizes).sort((a, b) => parseFloat(a) - parseFloat(b));
@@ -85,34 +86,33 @@ export default function SizePickerModal({
     const { auth } = usePage<SharedData>().props;
     const userId = auth?.user?.id ?? null;
 
-    const sizeStock = useMemo(
-        () => normalizeSizeStocks(product.size_stocks ?? null),
-        [product.size_stocks],
-    );
-    const availableStock = product.available_stock;
+    // Build effective sizeStocksMap: if product.size_stocks has entries, use it;
+    // if empty/null but product.size and product.quantity > 0 exist, fall back to { [product.size]: Number(product.quantity) }
+    const sizeStocksMap = useMemo((): Record<string, number> => {
+        const normalized = normalizeSizeStocks(product.size_stocks ?? null);
+        if (Object.keys(normalized).length > 0) {
+            return normalized;
+        }
+        // Fallback for single-size products: use product.size + product.stock/available_stock
+        const productSize = product.size != null ? normalizeSize(String(product.size)) : null;
+        const productQty = Number(product.stock ?? product.available_stock ?? 0);
+        if (productSize && productQty > 0) {
+            return { [productSize]: productQty };
+        }
+        return {};
+    }, [product.size_stocks, product.size, product.stock, product.available_stock]);
 
     const stockForSize = useCallback(
         (size: string): number => {
             const key = normalizeSize(size);
-            // `size_stocks` is authoritative when present: a size missing from it
-            // (or set to 0) is unstocked — never fall back to a pooled total.
-            if (Object.keys(sizeStock).length > 0) {
-                return Number(sizeStock[key] ?? 0) || 0;
-            }
-            // No per-size map: honor only the product's own size/stock pair.
-            const productSize =
-                product.size != null ? normalizeSize(String(product.size)) : null;
-            if (productSize && productSize === key) {
-                return Number(product.stock ?? availableStock ?? 0) || 0;
-            }
-            return 0;
+            return Number(sizeStocksMap[key] ?? 0) || 0;
         },
-        [sizeStock, product.size, product.stock, availableStock],
+        [sizeStocksMap],
     );
 
     const availableSizes = useMemo(
-        () => getAvailableSizes(sizeStock),
-        [sizeStock],
+        () => getAvailableSizes(sizeStocksMap),
+        [sizeStocksMap],
     );
 
     const [selectedSize, setSelectedSize] = useState<string>(() => {

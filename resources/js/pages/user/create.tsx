@@ -32,6 +32,7 @@ export default function UserCreate({ roles = [] }: UserCreateProps) {
         address: '',
         latitude: '',
         longitude: '',
+        gender: '',
         role_id: '',
         image: null as File | null,
     });
@@ -184,6 +185,24 @@ export default function UserCreate({ roles = [] }: UserCreateProps) {
                                         </SelectContent>
                                     </Select>
                                     {errors.role_id && <p className="text-destructive text-xs">{errors.role_id}</p>}
+                                </div>
+
+                                {/* GENDER SELECT */}
+                                <div className="space-y-2">
+                                    <Label>
+                                        Gender <span className="text-destructive">*</span>
+                                    </Label>
+                                    <Select value={data.gender} onValueChange={(val) => setData('gender', val)}>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select Gender" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="male">Male</SelectItem>
+                                            <SelectItem value="female">Female</SelectItem>
+                                            <SelectItem value="prefer_not_to_say">Prefer not to say</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    {errors.gender && <p className="text-destructive text-xs">{errors.gender}</p>}
                                 </div>
 
                                 {/* BIRTH DATE INPUT */}

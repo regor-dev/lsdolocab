@@ -313,6 +313,11 @@ export default function StocksIndex({
         return typeof name === 'string' && name.toLowerCase() === 'admin';
     });
 
+    const isStaff = rawRoles.some((r) => {
+        const name = typeof r === 'string' ? r : r?.name ?? r?.role_name;
+        return typeof name === 'string' && (name.toLowerCase() === 'staff' || name.toLowerCase() === 'admin');
+    });
+
     // Modals for Total Stocks (View, Edit, Delete)
     const [viewingStock, setViewingStock] = useState<StockRecord | null>(null);
     const [editingStock, setEditingStock] = useState<StockRecord | null>(null);
@@ -425,9 +430,20 @@ export default function StocksIndex({
         const entries = Object.entries(sizeStock);
         if (entries.length === 0) {
             const fallback = stock.size
-                ? `${cleanSizeLabel(stock.size)}: ${qty}`
-                : `${qty} units`;
-            return <span className="text-xs text-muted-foreground">{fallback}</span>;
+                ? <Button
+                      type="button"
+                      size="sm"
+                      variant={sizePillVariant(qty)}
+                      className={cn(
+                          'px-2 py-1 text-xs font-semibold border whitespace-nowrap',
+                          sizePillClassName(qty)
+                      )}
+                      disabled
+                  >
+                      {cleanSizeLabel(stock.size)}: {qty}
+                  </Button>
+                : <span className="text-xs text-muted-foreground">{qty} units</span>;
+            return fallback;
         }
         return (
             <div className="flex flex-wrap gap-1">
@@ -650,12 +666,12 @@ export default function StocksIndex({
 
     function handleApprove(id: number) {
         if (!window.confirm('Approve this Stock-In request and increment product stock?')) return;
-        router.patch(`/stockmovement/${id}/approve`, {}, { preserveScroll: true });
+        router.patch(`/admin/stockmovement/${id}/approve`, {}, { preserveScroll: true });
     }
 
     function handleReject(id: number) {
         if (!window.confirm('Reject this Stock-In request?')) return;
-        router.patch(`/stockmovement/${id}/reject`, {}, { preserveScroll: true });
+        router.patch(`/admin/stockmovement/${id}/reject`, {}, { preserveScroll: true });
     }
 
     return (
@@ -721,14 +737,14 @@ export default function StocksIndex({
                                 <TableHead>Current Quantity</TableHead>
                                 <TableHead>Sizes</TableHead>
                                 <TableHead>Status</TableHead>
-                                {isAdmin && <TableHead className="text-right">Actions</TableHead>}
+                                {(isAdmin || isStaff) && <TableHead className="text-right">Actions</TableHead>}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {unifiedStocks.length === 0 ? (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={isAdmin ? 7 : 6}
+                                        colSpan={(isAdmin || isStaff) ? 7 : 6}
                                         className="py-6 text-center text-sm text-muted-foreground"
                                     >
                                         No products found.
@@ -774,45 +790,49 @@ export default function StocksIndex({
                                                     {formatStockStatus(status)}
                                                 </Badge>
                                             </TableCell>
-                                            {isAdmin && (
+                                            {(isAdmin || isStaff) && (
                                                 <TableCell className="text-right">
                                                     <div className="flex justify-end gap-3 text-xs font-medium">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                setViewingStock({
-                                                                    ...stock,
-                                                                    product: { id: stock.product_id, name: stock.name, sku: stock.sku },
-                                                                } as unknown as StockRecord)
-                                                            }
-                                                            className="text-foreground hover:underline"
-                                                        >
-                                                            View
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                openEditStock({
-                                                                    ...stock,
-                                                                    product: { id: stock.product_id, name: stock.name, sku: stock.sku },
-                                                                } as unknown as StockRecord)
-                                                            }
-                                                            className="text-foreground hover:underline"
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                setDeletingStock({
-                                                                    ...stock,
-                                                                    product: { id: stock.product_id, name: stock.name, sku: stock.sku },
-                                                                } as unknown as StockRecord)
-                                                            }
-                                                            className="text-destructive hover:underline"
-                                                        >
-                                                            Delete
-                                                        </button>
+                                                        {isAdmin && (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setViewingStock({
+                                                                            ...stock,
+                                                                            product: { id: stock.product_id, name: stock.name, sku: stock.sku },
+                                                                        } as unknown as StockRecord)
+                                                                    }
+                                                                    className="text-foreground hover:underline"
+                                                                >
+                                                                    View
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        openEditStock({
+                                                                            ...stock,
+                                                                            product: { id: stock.product_id, name: stock.name, sku: stock.sku },
+                                                                        } as unknown as StockRecord)
+                                                                    }
+                                                                    className="text-foreground hover:underline"
+                                                                >
+                                                                    Edit
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setDeletingStock({
+                                                                            ...stock,
+                                                                            product: { id: stock.product_id, name: stock.name, sku: stock.sku },
+                                                                        } as unknown as StockRecord)
+                                                                    }
+                                                                    className="text-destructive hover:underline"
+                                                                >
+                                                                    Delete
+                                                                </button>
+                                                            </>
+                                                        )}
                                                         <Button
                                                             type="button"
                                                             size="sm"
@@ -845,7 +865,7 @@ export default function StocksIndex({
                             </p>
                         </div>
 
-                        {isAdmin && (
+                        {(isAdmin || isStaff) && (
                             <Button size="sm" onClick={() => setMovementModalOpen(true)}>
                                 <Plus className="mr-1.5 h-4 w-4" />
                                 Add Stock Movement
@@ -887,14 +907,14 @@ export default function StocksIndex({
                                 <TableHead>Quantity</TableHead>
                                 <TableHead>Status</TableHead>
                                 <TableHead>Created</TableHead>
-                                {isAdmin && <TableHead className="text-right">Actions</TableHead>}
+                                {(isAdmin || isStaff) && <TableHead className="text-right">Actions</TableHead>}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {filteredMovements.length === 0 ? (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={isAdmin ? 8 : 7}
+                                        colSpan={(isAdmin || isStaff) ? 8 : 7}
                                         className="py-6 text-center text-sm text-muted-foreground"
                                     >
                                         No{' '}
@@ -958,17 +978,15 @@ export default function StocksIndex({
                                                         movement.created_at
                                                 )}
                                             </TableCell>
-                                            {isAdmin && (
+                                            {(isAdmin || isStaff) && (
                                                 <TableCell className="text-right">
-                                                    {status === 'pending' ? (
+                                                    {status === 'pending' && isAdmin ? (
                                                         <div className="flex justify-end gap-2">
                                                             <Button
                                                                 type="button"
                                                                 size="sm"
                                                                 variant="outline"
-                                                                onClick={() =>
-                                                                    handleApprove(movement.id)
-                                                                }
+                                                                onClick={() => handleApprove(movement.id)}
                                                             >
                                                                 Approve
                                                             </Button>
@@ -976,9 +994,7 @@ export default function StocksIndex({
                                                                 type="button"
                                                                 size="sm"
                                                                 variant="destructive"
-                                                                onClick={() =>
-                                                                    handleReject(movement.id)
-                                                                }
+                                                                onClick={() => handleReject(movement.id)}
                                                             >
                                                                 Reject
                                                             </Button>

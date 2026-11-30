@@ -27,60 +27,12 @@ class CheckoutController extends Controller
         $validated = $request->validated();
 
         $order = DB::transaction(function () use ($request, $validated): Order {
-            $this->reserveSizeStocks($validated['items']);
-
+            $validated['mode'] = $request->query('mode', 'cart');
             return $this->checkoutService->placeOrder($request->user(), $validated);
         });
 
         return to_route('checkout.success')
             ->with('success', "Order {$order->order_number} has been placed.");
-    }
-
-    /**
-     * Validate and reserve per-size stock for every checkout item inside the
-     * running transaction. size_stocks maps each size (e.g. a US shoe size) to
-     * the quantity available for that size, so only the purchased size is
-     * decremented and unrelated sizes stay intact.
-     */
-    private function reserveSizeStocks(array $items): void
-    {
-        foreach ($items as $item) {
-            $product = Product::lockForUpdate()->find((int) $item['product_id']);
-
-            if ($product === null) {
-                throw ValidationException::withMessages([
-                    'items' => 'A selected shoe is no longer available.',
-                ]);
-            }
-
-            $size = (string) ($item['size'] ?? '');
-            $quantity = (int) $item['quantity'];
-            $sizeStocks = is_array($product->size_stocks) ? $product->size_stocks : [];
-
-            if (! empty($sizeStocks)) {
-                // Per-size stock: only the purchased size is decremented. Size
-                // keys may be stored as "US 9" while the cart sends "9" (or the
-                // other way around), so match on the normalized size too. Sizes
-                // with no matching entry resolve to zero stock and are blocked.
-                $stockKey = $this->matchSizeStockKey($sizeStocks, $size);
-                $available = max(0, (int) ($sizeStocks[$stockKey] ?? 0));
-            } else {
-                // Fall back to the stocks table sum when size_stocks is empty.
-                $available = (int) $product->stocks()->sum('quantity');
-            }
-
-            if ($available < $quantity) {
-                throw ValidationException::withMessages([
-                    'items' => "{$product->name} has only {$available} pair(s) available in size {$size}.",
-                ]);
-            }
-
-            if (! empty($sizeStocks)) {
-                $sizeStocks[$stockKey] = $available - $quantity;
-                $product->size_stocks = $sizeStocks;
-                $product->save();
-            }
-        }
     }
 
     public function success(Request $request): Response
@@ -113,7 +65,7 @@ class CheckoutController extends Controller
 
     private function normalizeSize(string $size): string
     {
-        return strtoupper(trim(str_ireplace('US', '', $size)));
+        return preg_replace('/^us\s*/i', '', trim((string) $size));
     }
 
     public function show(Request $request): Response

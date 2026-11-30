@@ -280,7 +280,7 @@ class OrderController extends CrudResourceController
             if ($newStatus === 'cancelled') {
                 $this->orderService->cancelOrder($order);
             } else {
-                $data = new UpdateOrderStatusData(['status' => $newStatus]);
+                $data = new UpdateOrderStatusData($newStatus);
                 $this->updateOrderStatusAction->execute($order, $data);
             }
         }

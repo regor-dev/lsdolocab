@@ -36,39 +36,39 @@ class CheckoutService
                 }
 
                 $stock = $stocks->get((int) $product->id);
-                $quantity = (int) $item['quantity'];
-                $requestedSize = (string) ($item['size'] ?? '');
+                                                $quantity = (int) $item['quantity'];
+                                                $requestedSize = (string) ($item['size'] ?? '');
 
-                if ($stock === null) {
-                    throw new \RuntimeException("{$product->name} has no stock record.");
-                }
+                                                $sizeStocks = is_array($product->size_stocks) ? $product->size_stocks : [];
 
-                $unitPriceCents = (int) round((float) $product->variant->price * 100);
+                                $unitPriceCents = (int) round((float) $product->variant->price * 100);
 
                 // Re-read the product while the stock row is locked so the
                 // size-stocks deduction reflects concurrently committed
                 // checkouts instead of a stale in-memory copy.
                 $product->refresh();
 
-                $sizeStocks = is_array($product->size_stocks) ? $product->size_stocks : [];
-                $normalizedRequested = self::normalizeSize($requestedSize);
+                                $normalizedRequested = self::normalizeSize($requestedSize);
 
                 $matchedSize = null;
-                if (! empty($sizeStocks)) {
-                    $matchedSize = self::matchSizeKey($sizeStocks, $product->size, $normalizedRequested);
-                }
-                if ($matchedSize === null) {
-                    throw ValidationException::withMessages([
-                        'items' => "Size {$requestedSize} is not available for {$product->name}.",
-                    ]);
-                }
+                                if (! empty($sizeStocks)) {
+                                    $matchedSize = self::matchSizeKey($sizeStocks, $product->size, $normalizedRequested);
+                                    if ($matchedSize === null) {
+                                        throw ValidationException::withMessages([
+                                            'items' => "Size {$requestedSize} is not available for {$product->name}.",
+                                        ]);
+                                    }
+                                                                    }
 
-                $available = max(0, (int) ($sizeStocks[$matchedSize] ?? (int) $stock->quantity));
-                if ($available < $quantity) {
-                    throw ValidationException::withMessages([
-                        'items' => "{$product->name} has only {$available} pair(s) available in size {$requestedSize}.",
-                    ]);
-                }
+                                                                    if ($stock === null) {
+                                                                        throw new \RuntimeException("{$product->name} has no stock record.");
+                                                                    }
+                                                                    $available = max(0, (int) ($sizeStocks[$matchedSize] ?? (int) $stock->quantity));
+                                if ($available < $quantity) {
+                                    throw ValidationException::withMessages([
+                                        'items' => "{$product->name} has only {$available} pair(s) available in size {$requestedSize}.",
+                                    ]);
+                                }
 
                 // Decrement the matched size bucket and keep the aggregate
                 // stocks.quantity synchronized with the sum of size_stocks.
@@ -148,8 +148,12 @@ class CheckoutService
 
             // Remove only the purchased cart items so unselected items stay intact.
             // Keys off the checked-out cart_item_ids when provided, otherwise
-            // matches the purchased product IDs against the customer's cart items.
-            if (class_exists(\App\Models\CartItem::class)
+            // matches the purchased product IDs AND sizes against the customer's cart items.
+            // Skip cart removal entirely for buy_now mode.
+            $isBuyNow = ($checkout['mode'] ?? 'cart') === 'buy_now';
+
+            if (! $isBuyNow
+                && class_exists(\App\Models\CartItem::class)
                 && DB::getSchemaBuilder()->hasTable('cart_items')) {
                 $cartItemIds = $checkout['cart_item_ids'] ?? null;
                 if (is_array($cartItemIds) && $cartItemIds !== []) {
@@ -157,10 +161,23 @@ class CheckoutService
                         array_unique(array_filter(array_map('intval', $cartItemIds))))
                         ->delete();
                 } else {
-                    $productIds = $items->pluck('product_id')->unique()->all();
-                    \App\Models\CartItem::where('user_id', $customer->id)
-                        ->whereIn('product_id', $productIds)
-                        ->delete();
+                    // Build a set of purchased product_id|normalized_size keys for precise matching.
+                    $purchasedKeys = [];
+                    foreach ($orderedItems as $item) {
+                        $normalizedSize = self::normalizeSize((string) $item['size']);
+                        $purchasedKeys[] = $item['product']->id . '|' . $normalizedSize;
+                    }
+
+                    if ($purchasedKeys !== []) {
+                        $cartItems = \App\Models\CartItem::where('user_id', $customer->id)->get();
+                        foreach ($cartItems as $cartItem) {
+                            $cartNormalizedSize = self::normalizeSize((string) $cartItem->size);
+                            $cartKey = $cartItem->product_id . '|' . $cartNormalizedSize;
+                            if (in_array($cartKey, $purchasedKeys, true)) {
+                                $cartItem->delete();
+                            }
+                        }
+                    }
                 }
 
                 if (class_exists(\App\Models\Cart::class)
@@ -316,13 +333,10 @@ class CheckoutService
     }
 
     private static function normalizeSize(string $size): string
-    {
-        $size = trim((string) $size);
-        if (stripos($size, 'US') === 0) {
-            $size = ltrim(substr($size, 2));
+        {
+            $size = trim((string) $size);
+            return preg_replace('/^us\s*/i', '', $size);
         }
-        return strtoupper(str_replace(' ', '', $size));
-    }
 
     /**
      * Returns the size_stocks key matching the requested size, or null when

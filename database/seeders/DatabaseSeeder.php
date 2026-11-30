@@ -10,6 +10,7 @@ use App\Models\OrderItem;
 use App\Models\OrderLog;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Review;
 use App\Models\Role;
 use App\Models\SizeCategory;
 use App\Models\Stock;
@@ -19,6 +20,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\PermissionRegistrar;
 
 class DatabaseSeeder extends Seeder
@@ -51,7 +53,46 @@ class DatabaseSeeder extends Seeder
             $movements = $this->seedStockMovements($products, $movementTypes, $staff);
             $this->seedOrders($products, $users, $admin);
             $this->seedStockLogs($movements, $admin);
+            $this->seedReviews();
         });
+    }
+
+    private function seedReviews(): void
+    {
+        if (Review::count() === 0) {
+            Review::insert([
+                [
+                    'reviewer_name' => 'Alexandra Santos',
+                    'grade_level' => 'Grade 11',
+                    'section' => 'STEM-A',
+                    'instagram_username' => 'alex_santos23',
+                    'rating' => 5,
+                    'comment' => 'Absolutely love the selection at LS Dolocab! Got my Air Force 1s here and they\'re authentic and comfortable. The checkout process was smooth and delivery was fast. Will definitely shop again!',
+                    'created_at' => now()->subDays(5),
+                    'updated_at' => now()->subDays(5),
+                ],
+                [
+                    'reviewer_name' => 'Miguel Reyes',
+                    'grade_level' => 'College Sophomore',
+                    'section' => 'BSIT-2B',
+                    'instagram_username' => null,
+                    'rating' => 4,
+                    'comment' => 'Great store with good prices. Bought a pair of Ultraboost Lights for running and they\'ve held up well. Only minor issue was the size picker took a moment to load, but overall a solid experience.',
+                    'created_at' => now()->subDays(12),
+                    'updated_at' => now()->subDays(12),
+                ],
+                [
+                    'reviewer_name' => 'Sofia Dela Cruz',
+                    'grade_level' => 'Grade 12',
+                    'section' => 'HUMSS-C',
+                    'instagram_username' => 'sofia.dc',
+                    'rating' => 5,
+                    'comment' => 'My go-to place for sneakers now! The variety of brands is impressive and the staff (even online support) are super helpful. Got my New Balance 990v6 here and it\'s my favorite pair. Highly recommend!',
+                    'created_at' => now()->subDays(20),
+                    'updated_at' => now()->subDays(20),
+                ],
+            ]);
+        }
     }
 
     private function seedRoles(): array
@@ -61,6 +102,10 @@ class DatabaseSeeder extends Seeder
         foreach (Role::NAMES as $name) {
             $roles[$name] = Role::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
         }
+
+        // Ensure Customer and Staff roles exist (for default demo accounts)
+        $roles['Customer'] = Role::query()->firstOrCreate(['name' => 'Customer', 'guard_name' => 'web']);
+        $roles['Staff'] = Role::query()->firstOrCreate(['name' => 'Staff', 'guard_name' => 'web']);
 
         return $roles;
     }
@@ -76,6 +121,34 @@ class DatabaseSeeder extends Seeder
             ['name' => 'Taylor Reed', 'email' => 'taylor.customer@example.com', 'password' => 'password', 'age' => 27, 'address' => 'Harbor District', 'role' => Role::CUSTOMER],
             ['name' => 'Casey Johnson', 'email' => 'casey.customer@example.com', 'password' => 'password', 'age' => 30, 'address' => 'Central District', 'role' => Role::CUSTOMER],
         ];
+
+        // Default demo accounts with known credentials
+        $defaultAccounts = [
+            [
+                'name' => 'Test Customer',
+                'email' => 'test@gamil.com',
+                'password' => 'qwerty123',
+                'age' => 25,
+                'address' => 'Test District',
+                'role' => 'Customer',
+                'phone' => '09171234567',
+                'billing_name' => 'Test Customer',
+                'billing_address' => 'Test District',
+                'billing_city' => 'Manila',
+                'billing_postal_code' => '1000',
+                'billing_country' => 'Philippines',
+                'payment_method' => 'cod',
+            ],
+            [
+                'name' => 'Test Staff',
+                'email' => 'test1@gmail.com',
+                'password' => 'qwerty123',
+                'age' => 30,
+                'address' => 'Staff District',
+                'role' => 'Staff',
+            ],
+        ];
+
         $imageColors = ['#1D3557', '#2A6F97', '#386641', '#457B9D', '#6D597A', '#9C6644', '#A44A3F'];
         $users = [];
 
@@ -109,6 +182,38 @@ class DatabaseSeeder extends Seeder
 
             $user->save();
             $user->syncRoles($roles[$data['role']]);
+            $users[] = $user;
+        }
+
+        // Create/update default demo accounts
+        foreach ($defaultAccounts as $data) {
+            $user = User::updateOrCreate(
+                ['email' => $data['email']],
+                [
+                    'name' => $data['name'],
+                    'password' => Hash::make($data['password']),
+                    'birth_date' => now()->subYears($data['age'])->toDateString(),
+                    'age' => $data['age'],
+                    'address' => $data['address'],
+                    'cellphone_number' => '0917'.str_pad((string) rand(1000000, 9999999), 7, '0', STR_PAD_LEFT),
+                    'email_verified_at' => now(),
+                ]
+            );
+
+            if ($data['role'] === 'Customer') {
+                $user->forceFill([
+                    'phone' => $data['phone'],
+                    'billing_name' => $data['billing_name'],
+                    'billing_address' => $data['billing_address'],
+                    'billing_city' => $data['billing_city'],
+                    'billing_postal_code' => $data['billing_postal_code'],
+                    'billing_country' => $data['billing_country'],
+                    'payment_method' => $data['payment_method'],
+                ]);
+                $user->save();
+            }
+
+            $user->syncRoles([$roles[$data['role']]]);
             $users[] = $user;
         }
 
@@ -150,8 +255,23 @@ class DatabaseSeeder extends Seeder
         );
     }
 
+    /**
+     * Standard US shoe sizes (5 through 15, including half sizes).
+     * Used for seeding variants and size_stocks so Admin /stocks,
+     * size_stocks, and Customer Storefront are 100% synced.
+     */
+    private function standardUsSizes(): array
+    {
+        return [
+            'US 5', 'US 5.5', 'US 6', 'US 6.5', 'US 7', 'US 7.5',
+            'US 8', 'US 8.5', 'US 9', 'US 9.5', 'US 10', 'US 10.5',
+            'US 11', 'US 11.5', 'US 12', 'US 12.5', 'US 13', 'US 14', 'US 15',
+        ];
+    }
+
     private function seedVariants(array $categories): array
     {
+        $standardSizes = $this->standardUsSizes();
         $variantsData = [
             ['category' => 0, 'color' => 'Triple White', 'size' => 'US 9', 'sku' => 'NK-AF1-001', 'price' => 110.00],
             ['category' => 0, 'color' => 'Core Black', 'size' => 'US 10', 'sku' => 'AD-UB-002', 'price' => 190.00],
@@ -162,12 +282,14 @@ class DatabaseSeeder extends Seeder
         $variants = [];
 
         foreach ($variantsData as $data) {
+            // Ensure the size is a valid standard US size
+            $size = in_array($data['size'], $standardSizes) ? $data['size'] : 'US 9';
             $variants[] = ProductVariant::query()->firstOrCreate(
                 ['sku' => $data['sku']],
                 [
                     'category_id' => $categories[$data['category']]->id,
                     'color' => $data['color'],
-                    'size' => $data['size'],
+                    'size' => $size,
                     'price' => $data['price'],
                 ]
             );
@@ -186,17 +308,26 @@ class DatabaseSeeder extends Seeder
             ['name' => 'Gel Pulse Runner', 'description' => 'Supportive shoe for daily training.'],
         ];
         $colors = ['#E9C46A', '#A8DADC', '#D6CCC2', '#F4A261', '#90BE6D'];
+        $quantities = $this->seedQuantities();
         $products = [];
 
         foreach ($productsData as $index => $data) {
             $image = $this->placeholderImage($data['name'], $colors[$index]);
+            $variant = $variants[$index];
+            $variantSize = $variant->size; // e.g., 'US 9'
+            
+            // Build size_stocks with the variant's size as primary, plus adjacent sizes
+            // so the Customer Storefront has multiple valid sizes to pick from.
+            $sizeStocks = $this->buildSizeStocksForVariant($variantSize, $quantities[$index] ?? 20);
+            
             $product = Product::query()->firstOrCreate(
                 ['name' => $data['name']],
                 [
                     'brand_id' => $brands[$index]->id,
-                    'product_var_id' => $variants[$index]->id,
+                    'product_var_id' => $variant->id,
                     'description' => $data['description'],
                     'img' => $image,
+                    'size_stocks' => $sizeStocks,
                 ]
             );
             $this->addImageIfMissing($product, $image);
@@ -206,17 +337,67 @@ class DatabaseSeeder extends Seeder
         return $products;
     }
 
+    /**
+     * Build a size_stocks map for a product variant.
+     * Centers on the variant's size, distributes total quantity across
+     * the variant size and its immediate neighbors (standard US sizes).
+     * All keys are normalized 'US X' format.
+     */
+    private function buildSizeStocksForVariant(string $variantSize, int $totalQty): array
+    {
+        $standardSizes = $this->standardUsSizes();
+        $sizeStocks = [];
+        
+        // Find the index of the variant size in the standard list
+        $centerIndex = array_search($variantSize, $standardSizes, true);
+        if ($centerIndex === false) {
+            $centerIndex = array_search('US 9', $standardSizes, true) ?? 4;
+        }
+        
+        // Use the variant size plus up to 2 neighbors on each side (5 sizes total)
+        $indices = range(max(0, $centerIndex - 2), min(count($standardSizes) - 1, $centerIndex + 2));
+        $sizeCount = count($indices);
+        $baseQty = (int) floor($totalQty / $sizeCount);
+        $remainder = $totalQty % $sizeCount;
+        
+        foreach ($indices as $i => $idx) {
+            $size = $standardSizes[$idx];
+            $sizeStocks[$size] = $baseQty + ($i < $remainder ? 1 : 0);
+        }
+        
+        return $sizeStocks;
+    }
+
+    /**
+     * Seed quantities for the 5 demo products.
+     * Kept in sync with the test expectations in DatabaseSeederTest.
+     */
+    private function seedQuantities(): array
+    {
+        return [20, 8, 0, 42, 12];
+    }
+
     private function seedStocks(array $products): void
     {
-        $quantities = [20, 8, 0, 42, 12];
+        $quantities = $this->seedQuantities();
 
         foreach ($products as $index => $product) {
+            // Reload product to get the size_stocks we just set
+            $product->refresh();
+            $sizeStocks = is_array($product->size_stocks) ? $product->size_stocks : [];
+            $totalQty = array_sum(array_map('intval', $sizeStocks));
+            
+            // Fallback to predefined quantity if size_stocks is empty
+            if ($totalQty === 0) {
+                $totalQty = $quantities[$index];
+            }
+
             Stock::query()->firstOrCreate(
                 ['product_id' => $product->id],
                 [
-                    'quantity' => $quantities[$index],
+                    'quantity' => $totalQty,
                     // Same rule the app uses, so seeded statuses always match their quantity.
-                    'status' => ApproveStockMovementAction::statusForQuantity($quantities[$index]),
+                    'status' => ApproveStockMovementAction::statusForQuantity($totalQty),
                 ]
             );
         }

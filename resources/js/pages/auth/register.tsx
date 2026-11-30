@@ -4,15 +4,17 @@ import { FormEventHandler } from 'react';
 
 import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 interface RegisterForm {
     name: string;
     email: string;
     password: string;
     password_confirmation: string;
+    gender: string;
 }
 
 export default function Register() {
@@ -21,6 +23,7 @@ export default function Register() {
         email: '',
         password: '',
         password_confirmation: '',
+        gender: '',
     });
 
     const submit: FormEventHandler = (e) => {
@@ -209,6 +212,26 @@ export default function Register() {
                                     />
 
                                     <InputError message={errors.password_confirmation} />
+                                </div>
+
+                                {/* Gender */}
+                                <div className="grid gap-2">
+                                    <Label htmlFor="gender" className="text-sm font-semibold text-gray-200">
+                                        Gender
+                                    </Label>
+
+                                    <Select value={data.gender} onValueChange={(val) => setData('gender', val)}>
+                                        <SelectTrigger className="h-12 border-white/10 bg-[#171717] text-white placeholder:text-gray-600 focus-visible:ring-white/30" disabled={processing}>
+                                            <SelectValue placeholder="Select gender" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="male">Male</SelectItem>
+                                            <SelectItem value="female">Female</SelectItem>
+                                            <SelectItem value="prefer_not_to_say">Prefer not to say</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+
+                                    <InputError message={errors.gender} className="mt-1" />
                                 </div>
 
                                 {/* Create Account Button */}

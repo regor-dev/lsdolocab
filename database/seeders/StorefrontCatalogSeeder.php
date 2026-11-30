@@ -67,6 +67,7 @@ class StorefrontCatalogSeeder extends Seeder
                         'product_var_id' => $variant->id,
                         'description' => $shoe['description'],
                         'img' => $imagePath,
+                        'size_stocks' => [$shoe['size'] => $shoe['stock']],
                     ]
                 );
 
