@@ -2,7 +2,7 @@ import InputError from '@/components/input-error';
 import AppLayout from '@/layouts/app-layout';
 import { router, useForm } from '@inertiajs/react';
 import { ArrowLeft, Loader2, Save, UserPlus } from 'lucide-react';
-import { type ChangeEvent, type FormEventHandler, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatCellphone } from '@/utils/cellphone';
-import { getBirthDateInputBounds, hasFourDigitBirthYear, preventManualBirthDateTyping } from '@/lib/birth-date';
+import { getBirthDateInputBounds } from '@/lib/birth-date';
 
 interface RoleOption {
     id: number;
@@ -57,34 +57,6 @@ export default function UserCreate({ roles = [] }: UserCreateProps) {
     const [street, setStreet] = useState('');
     const [provinceLoading, setProvinceLoading] = useState(false);
     const [locationError, setLocationError] = useState<string | null>(null);
-
-    const calculateAge = (dob: string): string => {
-        if (!dob) return '';
-        const birthDate = new Date(dob);
-        const today = new Date();
-        let calculatedAge = today.getFullYear() - birthDate.getFullYear();
-        const monthDiff = today.getMonth() - birthDate.getMonth();
-
-        if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-            calculatedAge--;
-        }
-        return calculatedAge >= 0 ? String(calculatedAge) : '';
-    };
-
-    const handleBirthDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const value = e.target.value;
-        if (!hasFourDigitBirthYear(value)) {
-            e.currentTarget.value = data.birth_date;
-            return;
-        }
-
-        const computedAge = calculateAge(value);
-        setData((prevData) => ({
-            ...prevData,
-            birth_date: value,
-            age: computedAge,
-        }));
-    };
 
     const handleAddressChange = ({
         province,
@@ -412,10 +384,7 @@ export default function UserCreate({ roles = [] }: UserCreateProps) {
                                         min={birthDateBounds.min}
                                         max={birthDateBounds.max}
                                         value={data.birth_date}
-                                        onKeyDown={preventManualBirthDateTyping}
-                                        onPaste={(e) => e.preventDefault()}
-                                        onDrop={(e) => e.preventDefault()}
-                                        onChange={handleBirthDateChange}
+                                        onChange={(e) => setData('birth_date', e.target.value)}
                                     />
                                     <InputError message={errors.birth_date} />
                                 </div>

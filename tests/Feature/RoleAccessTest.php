@@ -109,6 +109,7 @@ class RoleAccessTest extends TestCase
             'email' => 'new-customer@example.com',
             'password' => 'password123',
             'password_confirmation' => 'password123',
+            'gender' => 'Male',
         ])->assertRedirect('/profile/complete');
 
         $user = User::query()->where('email', 'new-customer@example.com')->firstOrFail();

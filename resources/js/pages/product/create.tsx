@@ -78,11 +78,6 @@ export default function ProductCreate({ brands = [] }: ProductCreateProps) {
         post('/admin/product', { forceFormData: true });
     };
 
-    const handleImageUrlChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        setData('image_url', e.target.value);
-        setData('image', null);
-    };
-
     const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setData('image', e.currentTarget.files?.[0] ?? null);
         setData('image_url', '');

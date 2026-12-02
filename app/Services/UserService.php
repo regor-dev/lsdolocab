@@ -149,6 +149,7 @@ class UserService
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'password' => Hash::make($data['password']),
+                'gender' => $data['gender'],
             ]);
             $customerRole = Role::firstOrCreate([
                 'name' => 'Customer',
@@ -205,7 +206,7 @@ class UserService
         $user->forceFill([
             'birth_date' => $birthDate->toDateString(),
             'age' => $birthDate->age,
-            'gender' => $sanitized['gender'] ?? null,
+            'gender' => $sanitized['gender'] ?? $user->gender,
             'address' => $addressForStorage,
             'cellphone_number' => $sanitized['cellphone_number'] ?? null,
             'billing_name' => $sanitized['billing_name'] ?? $user->name,

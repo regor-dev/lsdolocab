@@ -25,6 +25,7 @@ class RegistrationTest extends TestCase
             'email' => 'test@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
+            'gender' => 'Male',
         ]);
 
         $this->assertAuthenticated();
@@ -56,10 +57,11 @@ class RegistrationTest extends TestCase
             'email' => 'incomplete@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
+            'gender' => 'Male',
         ]);
 
         $this->patch('/profile/complete', [
-            'birth_date' => now()->toDateString(),
+            'birth_date' => now()->addDay()->toDateString(),
             'address' => ' ',
             'cellphone_number' => '09123456789',
         ])->assertSessionHasErrors(['birth_date', 'address']);
@@ -74,6 +76,7 @@ class RegistrationTest extends TestCase
             'email' => 'too-old@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
+            'gender' => 'Male',
         ]);
 
         $this->patch('/profile/complete', [
@@ -90,6 +93,7 @@ class RegistrationTest extends TestCase
             'email' => 'hundred-year@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
+            'gender' => 'Male',
         ]);
 
         $this->patch('/profile/complete', [

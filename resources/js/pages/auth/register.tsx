@@ -220,7 +220,7 @@ export default function Register() {
                                         Gender
                                     </Label>
 
-                                    <Select value={data.gender} onValueChange={(val) => setData('gender', val)}>
+                                    <Select value={data.gender} onValueChange={(val) => setData('gender', val)} required>
                                         <SelectTrigger className="h-12 border-white/10 bg-[#171717] text-white placeholder:text-gray-600 focus-visible:ring-white/30" disabled={processing}>
                                             <SelectValue placeholder="Select gender" />
                                         </SelectTrigger>

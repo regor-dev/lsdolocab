@@ -53,13 +53,22 @@ export default function Profile({ user, mustVerifyEmail, status }: ProfileProps)
     const [isEditing, setIsEditing] = useState(false);
     const nameParts = parseNameParts(authUser?.name ?? user.name ?? '');
 
+    const normalizeGender = (g: string | null | undefined): string => {
+        if (!g) return '';
+        const lower = g.toLowerCase();
+        if (lower === 'male') return 'Male';
+        if (lower === 'female') return 'Female';
+        if (lower === 'prefer not to say') return 'Prefer not to say';
+        return g;
+    };
+
     const { data, setData, errors, patch, processing, recentlySuccessful } = useForm({
         first_name: nameParts.first,
         middle_initial: nameParts.middle,
         last_name: nameParts.last,
         email: user.email ?? '',
         cellphone_number: user.cellphone_number ?? '',
-        gender: authUser?.gender ?? user.gender ?? '',
+        gender: normalizeGender(authUser?.gender ?? user.gender),
     });
 
     const submit: FormEventHandler = (e) => {
@@ -79,6 +88,7 @@ export default function Profile({ user, mustVerifyEmail, status }: ProfileProps)
         setData('last_name', nameParts.last);
         setData('email', authUser?.email ?? user.email ?? '');
         setData('cellphone_number', authUser?.cellphone_number ?? user.cellphone_number ?? '');
+        setData('gender', authUser?.gender ?? user.gender ?? '');
         setIsEditing(false);
     };
 

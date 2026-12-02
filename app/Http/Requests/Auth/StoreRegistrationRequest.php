@@ -19,7 +19,7 @@ class StoreRegistrationRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'password' => ['required', 'confirmed', Password::defaults()],
-            'gender' => ['nullable', 'string', 'in:Male,Female,Prefer not to say'],
+            'gender' => ['required', 'string', 'in:Male,Female,Prefer not to say'],
         ];
     }
 }

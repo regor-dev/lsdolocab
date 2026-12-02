@@ -45,6 +45,7 @@ export interface User {
     cellphone_number?: string | null;
     latitude?: number | string | null;
     longitude?: number | string | null;
+    gender?: string | null;
     phone?: string | null;
     billing_name?: string | null;
     billing_address?: string | null;
