@@ -13,6 +13,7 @@ use App\Services\ImageService;
 use App\Services\ProductService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -75,6 +76,8 @@ class ProductController extends Controller
         }
 
         $product = $this->productService->createProduct($data);
+
+        Cache::forget('storefront_products');
 
         // Set placeholder if no image was provided
         if (empty($product->img)) {
@@ -141,6 +144,8 @@ class ProductController extends Controller
 
         $this->productService->updateProduct($product, $data);
 
+        Cache::forget('storefront_products');
+
         if ($hasImage || $removeImage) {
             $this->deleteProductImage($oldImg);
         }
@@ -153,6 +158,8 @@ class ProductController extends Controller
     {
         $this->deleteProductImage($product->img);
         $this->productService->deleteProduct($product);
+
+        Cache::forget('storefront_products');
 
         return redirect()->route('product.index')
             ->with('message', 'Product deleted successfully.');

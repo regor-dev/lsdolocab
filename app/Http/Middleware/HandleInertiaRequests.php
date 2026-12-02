@@ -38,6 +38,29 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
 
+        // Compute auth data once per request to avoid duplicate queries
+        $authData = null;
+        if ($user) {
+            // Eager load relationships to prevent LazyLoadingViolationException in tests
+            $user->loadMissing(['roles', 'roles.permissions', 'permissions']);
+            
+            $roleNames = $user->getRoleNames()->map(fn ($name) => ['name' => $name, 'role_name' => $name])->toArray();
+            $authData = [
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'avatar_url' => $user->img ? route('user.avatar', ['user' => $user->id]) : null,
+                    'profile_complete' => $user->hasCompletedProfile(),
+                    'roles' => $roleNames,
+                    'gender' => $user->gender,
+                ],
+                'roles' => $roleNames,
+                // Spatie: effective permissions for the current user
+                'permissions' => $user->getAllPermissions()->pluck('name')->toArray(),
+            ];
+        }
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
@@ -47,18 +70,10 @@ class HandleInertiaRequests extends Middleware
 
                 return ['message' => trim($message), 'author' => trim($author)];
             },
-            'auth' => [
-                'user' => $user ? [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'avatar_url' => $user->img ? route('user.avatar', ['user' => $user->id]) : null,
-                    'profile_complete' => $user->hasCompletedProfile(),
-                    'roles' => $user->getRoleNames()->map(fn ($name) => ['name' => $name, 'role_name' => $name])->toArray(),
-                ] : null,
-                'roles' => $user ? $user->getRoleNames()->map(fn ($name) => ['name' => $name, 'role_name' => $name])->toArray() : [],
-                // Spatie: effective permissions for the current user
-                'permissions' => $user ? $user->getAllPermissions()->pluck('name')->toArray() : [],
+            'auth' => $authData ?? [
+                'user' => null,
+                'roles' => [],
+                'permissions' => [],
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

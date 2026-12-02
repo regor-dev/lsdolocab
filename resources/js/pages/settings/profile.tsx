@@ -47,7 +47,7 @@ function parseNameParts(fullName: string) {
     return { first, middle, last };
 }
 
-export default function Profile({ user, customerProfile, mustVerifyEmail, status }: ProfileProps) {
+export default function Profile({ user, mustVerifyEmail, status }: ProfileProps) {
     const page = usePage<SharedData>();
     const authUser = page.props.auth?.user ?? null;
     const [isEditing, setIsEditing] = useState(false);
@@ -64,6 +64,9 @@ export default function Profile({ user, customerProfile, mustVerifyEmail, status
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
+        if (!window.confirm('Are you sure you want to save these profile changes?')) {
+            return;
+        }
         patch('/settings/profile', {
             preserveScroll: true,
             onSuccess: () => setIsEditing(false),
@@ -180,9 +183,9 @@ export default function Profile({ user, customerProfile, mustVerifyEmail, status
                                         <SelectValue placeholder="Select gender" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="male">Male</SelectItem>
-                                        <SelectItem value="female">Female</SelectItem>
-                                        <SelectItem value="prefer_not_to_say">Prefer not to say</SelectItem>
+                                        <SelectItem value="Male">Male</SelectItem>
+                                        <SelectItem value="Female">Female</SelectItem>
+                                        <SelectItem value="Prefer not to say">Prefer not to say</SelectItem>
                                     </SelectContent>
                                 </Select>
                                 <InputError message={errors.gender} />

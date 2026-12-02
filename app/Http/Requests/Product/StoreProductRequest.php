@@ -18,7 +18,7 @@ class StoreProductRequest extends FormRequest
             'name'           => ['required', 'string', 'max:255'],
             'description'    => ['nullable', 'string', 'max:5000'],
             'image'          => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,avif', 'max:5120'],
-            'image_url'      => ['nullable', 'string', 'url', 'max:2048'],
+            'image_url'      => ['nullable', 'string', 'max:2048'],
             'size_stocks'    => ['nullable', 'array'],
             'size_stocks.*'  => ['integer', 'min:0'],
         ];

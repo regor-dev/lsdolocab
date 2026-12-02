@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Order;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 
 class DashboardService
 {
@@ -57,13 +58,21 @@ class DashboardService
      */
     private function customerDashboard(User $user): array
     {
+        // getStorefrontProducts() is now cached in ProductService
+        $products = $this->productService->getStorefrontProducts();
+
+        // Load orders with minimal data to avoid N+1
+        $orders = $this->checkoutService->customerOrderHistory($user)
+            ->getCollection()
+            ->loadMissing(['orderItems.product.brand', 'orderItems.product.variant', 'orderLogs'])
+            ->map(fn (Order $order) => $this->checkoutService->transformOrder($order))
+            ->all();
+
         return [
             'component' => 'storefront/index',
             'props' => [
-                'products' => $this->productService->getStorefrontProducts(),
-                'orders' => collect($this->checkoutService->customerOrderHistory($user)->items())
-                    ->map(fn (Order $order) => $this->checkoutService->transformOrder($order))
-                    ->all(),
+                'products' => $products,
+                'orders' => $orders,
                 'billing' => $user->toCustomerProfile(),
             ],
         ];

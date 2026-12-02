@@ -67,21 +67,7 @@ export default function UserEdit({ user, roles = [] }: UserEditProps) {
         latitude: user.latitude === null || user.latitude === undefined ? '' : String(user.latitude),
         longitude: user.longitude === null || user.longitude === undefined ? '' : String(user.longitude),
         role_id: currentRoleId,
-        image: null as File | null,
-        remove_image: false as boolean,
     });
-    const [imagePreview, setImagePreview] = useState<string | null>(user.img ?? null);
-
-    useEffect(() => {
-        if (data.image) {
-            const previewUrl = URL.createObjectURL(data.image);
-            setImagePreview(previewUrl);
-
-            return () => URL.revokeObjectURL(previewUrl);
-        }
-
-        setImagePreview(data.remove_image ? null : (user.img ?? null));
-    }, [data.image, data.remove_image, user.img]);
 
     const handleBirthDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const value = e.target.value;
@@ -181,39 +167,6 @@ export default function UserEdit({ user, roles = [] }: UserEditProps) {
                                 </div>
                             </div>
 
-                            <div className="space-y-2">
-                                <Label htmlFor="image">Profile Image</Label>
-                                <Input
-                                    id="image"
-                                    type="file"
-                                    accept="image/jpeg,image/png,image/webp"
-                                    onChange={(e) => {
-                                        setData('image', e.currentTarget.files?.[0] ?? null);
-                                        if (e.currentTarget.files?.length) setData('remove_image', false);
-                                    }}
-                                />
-                                <p className="text-muted-foreground text-xs">JPEG, PNG, or WebP. Maximum size: 5 MB; dimensions up to 4096 x 4096.</p>
-                                {errors.image && <p className="text-destructive text-xs">{errors.image}</p>}
-                                {imagePreview && (
-                                    <img
-                                        src={imagePreview}
-                                        alt={`${user.name} profile preview`}
-                                        className="h-32 w-32 rounded-full border object-cover"
-                                    />
-                                )}
-                                {user.img && (
-                                    <label className="flex items-center gap-2 text-sm">
-                                        <input
-                                            type="checkbox"
-                                            checked={data.remove_image}
-                                            onChange={(e) => setData('remove_image', e.currentTarget.checked)}
-                                        />
-                                        Remove current image
-                                    </label>
-                                )}
-                                {errors.remove_image && <p className="text-destructive text-xs">{errors.remove_image}</p>}
-                            </div>
-
                             <div className="grid grid-cols-1 gap-6 md:grid-cols-4">
                                 <div className="space-y-2">
                                     <Label>
@@ -224,11 +177,13 @@ export default function UserEdit({ user, roles = [] }: UserEditProps) {
                                             <SelectValue placeholder="Select Role" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            {roles.map((r) => (
-                                                <SelectItem key={r.id} value={String(r.id)}>
-                                                    {r.role_name}
-                                                </SelectItem>
-                                            ))}
+                                            {roles
+                                                .filter((r) => r.role_name !== 'Delivery Rider')
+                                                .map((r) => (
+                                                    <SelectItem key={r.id} value={String(r.id)}>
+                                                        {r.role_name}
+                                                    </SelectItem>
+                                                ))}
                                         </SelectContent>
                                     </Select>
                                     {errors.role_id && <p className="text-destructive text-xs">{errors.role_id}</p>}

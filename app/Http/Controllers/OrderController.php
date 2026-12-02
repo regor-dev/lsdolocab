@@ -13,6 +13,7 @@ use App\Services\OrderService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -129,10 +130,12 @@ class OrderController extends CrudResourceController
 
     public function customerHistory(Request $request): Response
     {
-        $orders = $this->checkoutService->customerOrderHistory($request->user());
+        $orders = $this->checkoutService->customerOrderHistory($request->user())
+            ->getCollection()
+            ->loadMissing(['orderItems.product.brand', 'orderItems.product.variant', 'orderLogs']);
 
         return Inertia::render('orders/history', [
-            'orders' => $orders->through(fn (Order $order) => $this->checkoutService->transformOrder($order))->items(),
+            'orders' => $orders->map(fn (Order $order) => $this->checkoutService->transformOrder($order))->all(),
             'pagination' => [
                 'total' => $orders->total(),
                 'count' => $orders->count(),
@@ -154,6 +157,8 @@ class OrderController extends CrudResourceController
         }
 
         $this->orderService->cancelOrder($order);
+
+        Cache::forget('storefront_products');
 
         return back()->with('success', "Order {$order->order_number} has been cancelled.");
     }
@@ -258,6 +263,8 @@ class OrderController extends CrudResourceController
         $data = new UpdateOrderStatusData($request->validated('status'));
         $this->updateOrderStatusAction->execute($order, $data);
 
+        Cache::forget('storefront_products');
+
         return back()->with('success', "Order status updated to {$request->validated('status')}.");
     }
 
@@ -290,6 +297,8 @@ class OrderController extends CrudResourceController
             'customer_name' => $validated['customer_name'],
             'customer_email' => $validated['customer_email'] ?? $order->customer_email,
         ]);
+
+        Cache::forget('storefront_products');
 
         return back()->with('success', 'Order updated successfully.');
     }

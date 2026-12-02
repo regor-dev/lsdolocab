@@ -143,7 +143,7 @@ export default function Storefront({ products, billing }: StorefrontProps) {
         payment_reference: '',
     });
 
-    const productList = Array.isArray(products) ? products : [];
+    const productList = useMemo(() => (Array.isArray(products) ? products : []), [products]);
     const productsById = useMemo(() => new Map(productList.map((product) => [product.id, product])), [productList]);
     const brands = useMemo(() => [...new Set(productList.map((product) => product.brand))].sort(), [productList]);
     const cartLines = useMemo(

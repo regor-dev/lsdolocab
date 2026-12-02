@@ -75,7 +75,7 @@ export default function ProductCreate({ brands = [] }: ProductCreateProps) {
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        post('/admin/product');
+        post('/admin/product', { forceFormData: true });
     };
 
     const handleImageUrlChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -235,22 +235,6 @@ export default function ProductCreate({ brands = [] }: ProductCreateProps) {
                                             />
                                             <p className="text-muted-foreground text-xs">
                                                 JPEG, PNG, or WebP. Max 5 MB.
-                                            </p>
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label htmlFor="image_url" className="text-xs font-medium text-muted-foreground">
-                                                Or Image URL
-                                            </Label>
-                                            <Input
-                                                id="image_url"
-                                                type="url"
-                                                placeholder="https://example.com/image.webp"
-                                                value={data.image_url}
-                                                onChange={handleImageUrlChange}
-                                                disabled={!!data.image}
-                                            />
-                                            <p className="text-muted-foreground text-xs">
-                                                Direct link to a .webp image (e.g., from placehold.co).
                                             </p>
                                         </div>
                                     </div>
