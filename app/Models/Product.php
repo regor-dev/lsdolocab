@@ -8,6 +8,7 @@ use App\Models\OrderItem;
 use App\Models\StockMovement;
 use App\Models\ProductVariant;
 use App\Models\Concerns\FlushesDashboardCache;
+use App\Services\ImageService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -15,9 +16,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Attributes\CastsAttributes;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Str;
 
 #[Fillable(['brand_id', 'product_var_id', 'name', 'description', 'img', 'size_stocks'])]
 #[CastsAttributes(['size_stocks' => 'array'])]
@@ -29,7 +32,7 @@ class Product extends Model
 
     protected $hidden = ['img'];
 
-    protected $appends = ['image_url'];
+    protected $appends = ['image_url', 'images'];
 
     protected $casts = [
         'size_stocks' => 'array',
@@ -43,15 +46,40 @@ class Product extends Model
             return null;
         }
 
-        // External links (http(s)://) are returned as-is; local storage
-        // paths are resolved through the public disk.
-        if (str_starts_with($image, 'http://') || str_starts_with($image, 'https://')) {
-            return $image;
+        return app(ImageService::class)->resolveImageUrl($image);
+    }
+
+    public function getImagesAttribute(): array
+    {
+        $slug = Str::slug($this->name);
+        $publicDir = public_path('images/products');
+
+        // a) Multiple image files on disk: images/products/{slug}-N.{avif,webp}
+        $pattern = $publicDir . DIRECTORY_SEPARATOR . $slug . '-*.{avif,webp}';
+        $files = glob($pattern, GLOB_BRACE);
+
+        if (! empty($files)) {
+            natsort($files);
+
+            return array_values(array_map(fn ($file): string => 'images/products/'.basename($file), $files));
         }
 
-        return Storage::disk('public')->exists($image)
-            ? Storage::disk('public')->url($image)
-            : null;
+        $image = $this->img;
+
+        // b) img is a JSON array string -> decode and return
+        if (is_string($image) && ! empty($image)) {
+            $decoded = json_decode($image, true);
+
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                return array_values($decoded);
+            }
+
+            // c) img is a non-empty string -> return [img]
+            return [$image];
+        }
+
+        // d) Otherwise -> return []
+        return [];
     }
 
     protected static function booted(): void

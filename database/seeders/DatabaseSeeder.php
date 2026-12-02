@@ -20,7 +20,9 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Spatie\Permission\PermissionRegistrar;
 
 class DatabaseSeeder extends Seeder
@@ -38,7 +40,7 @@ class DatabaseSeeder extends Seeder
 
         DB::transaction(function (): void {
             $this->call(NegrosUserSeeder::class);
-            $this->call(StorefrontCatalogSeeder::class);
+            // $this->call(StorefrontCatalogSeeder::class); // Disabled: using 10 products from DatabaseSeeder only
 
             $roles = $this->seedRoles();
             $users = $this->seedUsers($roles);
@@ -225,16 +227,15 @@ class DatabaseSeeder extends Seeder
     private function seedBrands(): array
     {
         $names = ['Nike', 'Adidas', 'Puma', 'New Balance', 'Asics'];
-        $colors = ['#111827', '#2563EB', '#15803D', '#B45309', '#6D28D9'];
         $brands = [];
 
-        foreach ($names as $index => $name) {
-            $image = $this->placeholderImage($name, $colors[$index]);
+        foreach ($names as $name) {
+            $placeholder = $this->placeholderImage($name, '#18181b');
             $brand = Brand::query()->firstOrCreate(
                 ['brand_name' => $name],
-                ['img' => $image]
+                ['img' => $placeholder]
             );
-            $this->addImageIfMissing($brand, $image);
+            $this->addImageIfMissing($brand, $placeholder);
             $brands[] = $brand;
         }
 
@@ -275,16 +276,15 @@ class DatabaseSeeder extends Seeder
     {
         $standardSizes = $this->standardUsSizes();
         $variantsData = [
-            ['category' => 0, 'color' => 'Triple White', 'size' => 'US 9', 'sku' => 'NK-AF1-001', 'price' => 110.00],
+            ['category' => 0, 'color' => 'White/White', 'size' => 'US 9', 'sku' => 'NK-AF1-001', 'price' => 110.00],
             ['category' => 0, 'color' => 'Core Black', 'size' => 'US 10', 'sku' => 'AD-UB-002', 'price' => 190.00],
-            ['category' => 1, 'color' => 'Grey Classic', 'size' => 'US 11', 'sku' => 'NB-990-003', 'price' => 185.00],
-            ['category' => 2, 'color' => 'Rose Pink', 'size' => 'US 6', 'sku' => 'PM-KID-004', 'price' => 72.50],
+            ['category' => 0, 'color' => 'White/Green', 'size' => 'US 8', 'sku' => 'PM-PAL-003', 'price' => 80.00],
+            ['category' => 0, 'color' => 'Grey Classic', 'size' => 'US 11', 'sku' => 'NB-990-004', 'price' => 185.00],
             ['category' => 4, 'color' => 'Ocean Blue', 'size' => 'US 8', 'sku' => 'AS-RUN-005', 'price' => 125.00],
         ];
         $variants = [];
 
         foreach ($variantsData as $data) {
-            // Ensure the size is a valid standard US size
             $size = in_array($data['size'], $standardSizes) ? $data['size'] : 'US 9';
             $variants[] = ProductVariant::query()->firstOrCreate(
                 ['sku' => $data['sku']],
@@ -305,38 +305,62 @@ class DatabaseSeeder extends Seeder
         $productsData = [
             ['name' => 'Air Force 1 \'07', 'description' => 'Classic everyday sneaker.'],
             ['name' => 'Ultraboost Light', 'description' => 'Lightweight running shoe.'],
+            ['name' => 'Puma Palermo Leather', 'description' => 'Leather terrace sneaker with gum sole.'],
             ['name' => 'Made in USA 990v6', 'description' => 'Premium lifestyle running shoe.'],
-            ['name' => 'Kids Court Runner', 'description' => 'Comfortable shoe for everyday play.'],
             ['name' => 'Gel Pulse Runner', 'description' => 'Supportive shoe for daily training.'],
         ];
         $colors = ['#E9C46A', '#A8DADC', '#D6CCC2', '#F4A261', '#90BE6D'];
-        $quantities = $this->seedQuantities();
+        $quantities = [20, 8, 42, 15, 12];
         $products = [];
 
         foreach ($productsData as $index => $data) {
-            $image = $this->placeholderImage($data['name'], $colors[$index]);
             $variant = $variants[$index];
-            $variantSize = $variant->size; // e.g., 'US 9'
-            
-            // Build size_stocks with the variant's size as primary, plus adjacent sizes
-            // so the Customer Storefront has multiple valid sizes to pick from.
-            $sizeStocks = $this->buildSizeStocksForVariant($variantSize, $quantities[$index] ?? 20);
-            
+            $variantSize = $variant->size;
+
+            $sizeStocks = $this->buildSizeStocksForVariant($variantSize, $quantities[$index]);
+
+            $slug = Str::slug($data['name']);
+            $img = $this->resolveProductImage($slug);
+
+            if (! $img) {
+                $img = $this->placeholderImage($data['name'], $colors[$index % count($colors)]);
+            }
+
             $product = Product::query()->firstOrCreate(
                 ['name' => $data['name']],
                 [
                     'brand_id' => $brands[$index]->id,
                     'product_var_id' => $variant->id,
                     'description' => $data['description'],
-                    'img' => $image,
+                    'img' => $img,
                     'size_stocks' => $sizeStocks,
                 ]
             );
-            $this->addImageIfMissing($product, $image);
             $products[] = $product;
         }
 
         return $products;
+    }
+
+    private function resolveProductImage(string $slug): ?string
+    {
+        // Check for {slug}-1.avif / {slug}-1.webp first (multi-image set)
+        foreach (['avif', 'webp'] as $ext) {
+            $path = "images/products/{$slug}-1.{$ext}";
+            if (File::exists(public_path($path))) {
+                return $path;
+            }
+        }
+
+        // Check for {slug}.avif / {slug}.webp (single image)
+        foreach (['avif', 'webp'] as $ext) {
+            $path = "images/products/{$slug}.{$ext}";
+            if (File::exists(public_path($path))) {
+                return $path;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -376,7 +400,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedQuantities(): array
     {
-        return [20, 8, 0, 42, 12];
+        return [20, 8, 42, 15, 12];
     }
 
     private function seedStocks(array $products): void

@@ -17,6 +17,7 @@ return new class extends Migration
             $table->foreignId('product_id')->constrained('products')->cascadeOnDelete();
             $table->integer('quantity');
             $table->decimal('sub_total', 10, 2);
+            $table->string('size')->nullable();
             $table->timestamps();
         });
     }

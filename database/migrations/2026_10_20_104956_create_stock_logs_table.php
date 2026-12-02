@@ -14,8 +14,10 @@ return new class extends Migration
         Schema::create('stock_logs', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete()->after('user_id');
+            $table->foreignId('rejected_by')->nullable()->constrained('users')->nullOnDelete()->after('approved_by');
             $table->foreignId('stock_movement_id')->constrained('stock_movements')->cascadeOnDelete();
-            $table->enum('status', 
+            $table->enum('status',
             ['pending', 'approved', 'rejected'])->default('pending');
             $table->timestamps();
         });

@@ -20,7 +20,11 @@ return new class extends Migration
             $table->string('name');
             $table->text('description')->nullable();
             $table->text('img')->nullable();
+            $table->json('size_stocks')->nullable();
             $table->timestamps();
+            // Admin search & filter lookups.
+            $table->index('name', 'products_name_index');
+            $table->index('brand_id', 'products_brand_id_index');
         }); 
     }
 

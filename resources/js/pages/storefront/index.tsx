@@ -8,7 +8,7 @@ import ProductCard from '@/components/storefront/ProductCard';
 import SizePickerModal, { type SizePickerProduct } from '@/components/storefront/SizePickerModal';
 import { type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import { Minus, Plus, ShoppingBag, ShoppingCart, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minus, Plus, ShoppingBag, ShoppingCart, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 interface StoreProduct {
@@ -16,13 +16,18 @@ interface StoreProduct {
     name: string;
     description: string | null;
     image: string | null;
+    image_url: string | null;
     brand: string;
+    color: string;
+    size: string;
+    price: number;
+    available_stock: number;
+    images: string[];
     variant: {
         color: string;
         size: string;
         price: number;
     };
-    available_stock: number;
 }
 
 interface CartEntry {
@@ -99,6 +104,14 @@ function readCart(userId: number | null): CartEntry[] {
     }
 }
 
+function resolveImageUrl(image: string): string {
+    if (!image) return '';
+    if (image.startsWith('http://') || image.startsWith('https://')) return image;
+    if (image.startsWith('images/')) return '/' + image;
+    if (image.startsWith('products/')) return '/storage/' + image;
+    return '/' + image;
+}
+
 export default function Storefront({ products, billing }: StorefrontProps) {
     const { auth, flash } = usePage<SharedData>().props;
     const user = auth?.user;
@@ -118,6 +131,7 @@ export default function Storefront({ products, billing }: StorefrontProps) {
     const [sizePickerProduct, setSizePickerProduct] = useState<SizePickerProduct | null>(null);
     const [sizePickerMode, setSizePickerMode] = useState<'cart' | 'buy'>('cart');
     const [sizePickerOpen, setSizePickerOpen] = useState(false);
+    const [modalActiveImage, setModalActiveImage] = useState(0);
     const [checkoutData, setCheckoutData] = useState<CheckoutForm>({
         name: billing.name,
         phone: billing.phone ?? '',
@@ -129,8 +143,9 @@ export default function Storefront({ products, billing }: StorefrontProps) {
         payment_reference: '',
     });
 
-    const productsById = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
-    const brands = useMemo(() => [...new Set(products.map((product) => product.brand))].sort(), [products]);
+    const productList = Array.isArray(products) ? products : [];
+    const productsById = useMemo(() => new Map(productList.map((product) => [product.id, product])), [productList]);
+    const brands = useMemo(() => [...new Set(productList.map((product) => product.brand))].sort(), [productList]);
     const cartLines = useMemo(
         () =>
             cart.flatMap((entry) => {
@@ -153,7 +168,7 @@ export default function Storefront({ products, billing }: StorefrontProps) {
     const normalizedSearch = search.trim().toLowerCase();
     const visibleProducts = useMemo(
         () =>
-            products
+            productList
                 .filter((product) => selectedBrand === 'All' || product.brand === selectedBrand)
                 .filter((product) =>
                     [product.name, product.brand, product.variant.color, product.variant.size].some((value) =>
@@ -171,8 +186,12 @@ export default function Storefront({ products, billing }: StorefrontProps) {
 
                     return 0;
                 }),
-        [products, selectedBrand, normalizedSearch, sortOrder],
+        [productList, selectedBrand, normalizedSearch, sortOrder],
     );
+
+    useEffect(() => {
+        setModalActiveImage(0);
+    }, [selectedProduct]);
 
     useEffect(() => {
         try {
@@ -334,7 +353,7 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                                     <ProductCard
                                         key={product.id}
                                         product={product}
-                                        cartQuantity={cartQuantity}
+                                        inCartQty={cartQuantity}
                                         unavailable={unavailable}
                                         atStockLimit={atStockLimit}
                                         onAddToCart={(product) => openSizePicker(product, 'cart')}
@@ -359,13 +378,80 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
                     {selectedProduct && (
                         <div className="grid gap-6 pt-3 sm:grid-cols-2 sm:items-center">
-                            <div className="bg-muted aspect-square overflow-hidden rounded-2xl">
-                                {selectedProduct.image ? (
-                                    <img className="size-full object-cover" src={selectedProduct.image} alt={selectedProduct.name} />
+                            <div className="bg-muted aspect-square overflow-hidden rounded-2xl relative">
+                                {selectedProduct.images.length > 1 ? (
+                                    <>
+                                        {selectedProduct.images.map((img, index) => (
+                                            <img
+                                                key={index}
+                                                className={`size-full object-cover absolute inset-0 transition-opacity duration-300 ${
+                                                    index === modalActiveImage ? 'opacity-100 z-10' : 'opacity-0 z-0'
+                                                }`}
+                                                src={resolveImageUrl(img)}
+                                                alt={selectedProduct.name}
+                                            />
+                                        ))}
+                                        <button
+                                            type="button"
+                                            onClick={() => setModalActiveImage((i) => (i === 0 ? selectedProduct.images.length - 1 : i - 1))}
+                                            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2 bg-black/30 text-white rounded-full hover:bg-black/50"
+                                            aria-label="Previous image"
+                                        >
+                                            <ChevronLeft className="size-5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setModalActiveImage((i) => (i === selectedProduct.images.length - 1 ? 0 : i + 1))}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2 bg-black/30 text-white rounded-full hover:bg-black/50"
+                                            aria-label="Next image"
+                                        >
+                                            <ChevronRight className="size-5" />
+                                        </button>
+                                        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex gap-1.5">
+                                            {selectedProduct.images.map((_, index) => (
+                                                <button
+                                                    key={index}
+                                                    type="button"
+                                                    onClick={() => setModalActiveImage(index)}
+                                                    className={`h-1.5 w-1.5 rounded-full transition ${
+                                                        modalActiveImage === index ? 'bg-white' : 'bg-white/50 hover:bg-white/70'
+                                                    }`}
+                                                    aria-label={`Image ${index + 1}`}
+                                                />
+                                            ))}
+                                        </div>
+                                        <div className="absolute bottom-3 right-3 z-20 grid gap-1 p-2 bg-black/40 backdrop-blur-sm rounded-lg">
+                                            {selectedProduct.images.map((img, index) => (
+                                                <button
+                                                    key={index}
+                                                    type="button"
+                                                    onClick={() => setModalActiveImage(index)}
+                                                    className={`size-10 rounded overflow-hidden border transition ${
+                                                        modalActiveImage === index ? 'border-white' : 'border-transparent hover:border-white/50'
+                                                    }`}
+                                                    aria-label={`Thumbnail ${index + 1}`}
+                                                >
+                                                    <img
+                                                        className="size-full object-cover"
+                                                        src={resolveImageUrl(img)}
+                                                        alt={`Thumbnail ${index + 1}`}
+                                                    />
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </>
                                 ) : (
-                                    <div className="flex size-full items-center justify-center">
-                                        <ShoppingBag className="text-muted-foreground size-20" strokeWidth={1} />
-                                    </div>
+                                    selectedProduct.image ? (
+                                        <img
+                                            className="size-full object-cover"
+                                            src={resolveImageUrl(selectedProduct.image)}
+                                            alt={selectedProduct.name}
+                                        />
+                                    ) : (
+                                        <div className="flex size-full items-center justify-center">
+                                            <ShoppingBag className="text-muted-foreground size-20" strokeWidth={1} />
+                                        </div>
+                                    )
                                 )}
                             </div>
                             <div>

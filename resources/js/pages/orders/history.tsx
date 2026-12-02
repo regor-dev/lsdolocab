@@ -1,8 +1,8 @@
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
 import { Head, router } from '@inertiajs/react';
-import { Eye, Package, ShoppingBag, Trash2 } from 'lucide-react';
+import { Eye, Package, ShoppingBag, X } from 'lucide-react';
 import { useState } from 'react';
 
 interface OrderItem {
@@ -88,6 +88,7 @@ function getStatusBadgeColor(status: string): string {
 
 export default function OrdersHistory({ orders, pagination }: OrdersHistoryProps) {
     const [selectedOrder, setSelectedOrder] = useState<CustomerOrder | null>(null);
+    const [orderToCancel, setOrderToCancel] = useState<CustomerOrder | null>(null);
 
     return (
         <AppLayout>
@@ -146,20 +147,12 @@ export default function OrdersHistory({ orders, pagination }: OrdersHistoryProps
                                             {order.status === 'pending' && (
                                                 <Button
                                                     variant="outline"
-                                                    size="icon"
-                                                    className="text-red-600 hover:bg-red-50"
-                                                    onClick={() => {
-                                                        if (
-                                                            window.confirm(
-                                                                `Cancel order ${order.order_number}? This will restore the reserved stock.`,
-                                                            )
-                                                        ) {
-                                                            router.delete(route('orders.cancel', order.id));
-                                                        }
-                                                    }}
+                                                    size="sm"
+                                                    className="text-red-600 hover:bg-red-50 border-red-200 hover:border-red-400 gap-2"
+                                                    onClick={() => setOrderToCancel(order)}
                                                 >
-                                                    <Trash2 className="size-4" />
-                                                    <span className="sr-only">Cancel order</span>
+                                                    <X className="size-4" />
+                                                    Cancel order
                                                 </Button>
                                             )}
                                         </div>
@@ -346,6 +339,38 @@ export default function OrdersHistory({ orders, pagination }: OrdersHistoryProps
                             </details>
                         </div>
                     )}
+                </DialogContent>
+            </Dialog>
+
+            {/* MODAL — Cancel Order Confirmation */}
+            <Dialog open={orderToCancel !== null} onOpenChange={(open) => !open && setOrderToCancel(null)}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Cancel order</DialogTitle>
+                        <DialogDescription>
+                            Do you really want to cancel your order <span className="font-mono font-medium">{orderToCancel?.order_number}</span>?
+                            This will restore the reserved stock and cannot be undone.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setOrderToCancel(null)}>
+                            Keep order
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            onClick={() => {
+                                if (orderToCancel) {
+                                    router.delete(route('orders.cancel', orderToCancel.id), {
+                                        preserveScroll: true,
+                                        onSuccess: () => setOrderToCancel(null),
+                                    });
+                                }
+                            }}
+                        >
+                            Yes, cancel order
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </AppLayout>

@@ -59,6 +59,8 @@ class ProductService
                 ],
                 'available_stock' => (int) $product->stocks->sum('quantity'),
                 'size_stocks' => is_array($product->size_stocks) ? $product->size_stocks : [],
+                'images' => is_array($product->images) ? $product->images : [],
+                'img' => $product->img,
             ])
             ->sortBy(fn (array $item) => ($item['available_stock'] ?? 0) > 0 ? 0 : 1)
             ->values()
@@ -155,6 +157,10 @@ class ProductService
         $sanitized['description'] = (is_string($data['description'] ?? null) && $data['description'] !== '')
             ? trim(strip_tags($data['description']))
             : null;
+
+        if (array_key_exists('img', $data)) {
+            $sanitized['img'] = is_string($data['img']) ? $data['img'] : null;
+        }
 
         if (is_array($data['size_stocks'] ?? null)) {
             $sanitized['size_stocks'] = $data['size_stocks'];

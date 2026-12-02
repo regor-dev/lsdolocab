@@ -17,7 +17,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SearchableSelect } from '@/components/searchable-select';
 import { AsyncSearchableSelect } from '@/components/async-searchable-select';
-import { Package, Plus, Search, X } from 'lucide-react';
+import { Package, Plus, Search, X, Image as ImageIcon } from 'lucide-react';
 import type { SharedData } from '@/types';
 
 interface Brand {
@@ -82,6 +82,22 @@ export default function ProductIndex({
     const [brand, setBrand] = useState(filters?.brand_id ?? 'all');
     const isInitialMount = useRef(true);
 
+    /* ---------- inline modals ---------- */
+    const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
+    const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+    const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
+
+    const editProductForm = useForm({
+        _method: 'put' as const,
+        name: '',
+        brand_id: '',
+        product_var_id: '',
+        description: '',
+        image: null as File | null,
+        image_url: '',
+    });
+    const [editImagePreview, setEditImagePreview] = useState<string | null>(null);
+
     useEffect(() => {
         if (isInitialMount.current) {
             isInitialMount.current = false;
@@ -102,6 +118,22 @@ export default function ProductIndex({
         return () => clearTimeout(timer);
     }, [search, brand]);
 
+    useEffect(() => {
+        if (editProductForm.data.image) {
+            const url = URL.createObjectURL(editProductForm.data.image);
+            setEditImagePreview(url);
+            return () => URL.revokeObjectURL(url);
+        }
+    }, [editProductForm.data.image]);
+
+    useEffect(() => {
+        if (editProductForm.data.image_url && !editProductForm.data.image) {
+            setEditImagePreview(editProductForm.data.image_url);
+        } else if (!editProductForm.data.image && !editProductForm.data.image_url) {
+            setEditImagePreview(null);
+        }
+    }, [editProductForm.data.image_url, editProductForm.data.image]);
+
     const brandCounts: Record<string, number> = { all: productList.length };
     productList.forEach((p) => {
         const key = p.brand?.id ? String(p.brand.id) : 'none';
@@ -113,19 +145,6 @@ export default function ProductIndex({
         ...brands.map((b) => ({ value: String(b.id), label: b.brand_name })),
     ];
 
-    /* ---------- inline modals ---------- */
-    const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
-    const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-    const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
-
-    const editProductForm = useForm({
-        _method: 'put' as const,
-        name: '',
-        brand_id: '',
-        product_var_id: '',
-        description: '',
-    });
-
     function openViewProduct(product: Product) {
         setViewingProduct(product);
     }
@@ -134,9 +153,12 @@ export default function ProductIndex({
         editProductForm.clearErrors();
         setEditingProduct(product);
         editProductForm.setData('name', product.name ?? '');
-        editProductForm.setData('brand_id', String(product.brand_id ?? ''));
+        editProductForm.setData('brand_id', String(product.brand_id ?? product.brand?.id ?? ''));
         editProductForm.setData('product_var_id', String(product.product_var_id ?? ''));
         editProductForm.setData('description', product.description ?? '');
+        editProductForm.setData('image_url', product.image_url ?? '');
+        editProductForm.setData('image', null);
+        setEditImagePreview(product.image_url ?? null);
     }
 
     function handleUpdateProduct(e: React.FormEvent) {
@@ -494,6 +516,7 @@ export default function ProductIndex({
                                 placeholder="Select Brand"
                                 searchPlaceholder="Search brand..."
                                 emptyText="No brand found."
+                                modal={true}
                             />
                             {editProductForm.errors.brand_id && (
                                 <p className="text-destructive text-xs">
@@ -555,6 +578,77 @@ export default function ProductIndex({
                                     {editProductForm.errors.description}
                                 </p>
                             )}
+                        </div>
+
+                        {/* Product Image */}
+                        <div className="space-y-2">
+                            <Label htmlFor="edit_image" className="text-sm font-medium">
+                                Product Image
+                            </Label>
+                            <div className="space-y-3">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <div className="space-y-2">
+                                        <Label htmlFor="edit_image_file" className="text-xs font-medium text-muted-foreground">
+                                            Upload Image
+                                        </Label>
+                                        <Input
+                                            id="edit_image_file"
+                                            type="file"
+                                            accept="image/*"
+                                            onChange={(e) => {
+                                                const file = e.currentTarget.files?.[0] ?? null;
+                                                editProductForm.setData('image', file);
+                                                editProductForm.setData('image_url', '');
+                                            }}
+                                            disabled={!!editProductForm.data.image_url && !editProductForm.data.image}
+                                        />
+                                        <p className="text-muted-foreground text-xs">
+                                            JPEG, PNG, or WebP. Max 5 MB.
+                                        </p>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <Label htmlFor="edit_image_url" className="text-xs font-medium text-muted-foreground">
+                                            Or Image URL
+                                        </Label>
+                                        <Input
+                                            id="edit_image_url"
+                                            type="url"
+                                            placeholder="https://example.com/image.webp"
+                                            value={editProductForm.data.image_url}
+                                            onChange={(e) => {
+                                                editProductForm.setData('image_url', e.target.value);
+                                                editProductForm.setData('image', null);
+                                            }}
+                                            disabled={!!editProductForm.data.image}
+                                        />
+                                        <p className="text-muted-foreground text-xs">
+                                            Direct link to a .webp image (e.g., from placehold.co).
+                                        </p>
+                                    </div>
+                                </div>
+                                {editProductForm.errors.image && <p className="text-destructive text-xs">{editProductForm.errors.image}</p>}
+                                {editImagePreview && (
+                                    <div className="relative group">
+                                        <img
+                                            src={editImagePreview}
+                                            alt="Product image preview"
+                                            className="h-40 w-40 rounded-md border object-cover"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                editProductForm.setData('image', null);
+                                                editProductForm.setData('image_url', '');
+                                                setEditImagePreview(null);
+                                            }}
+                                            className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-full bg-destructive/90 text-destructive-foreground hover:bg-destructive"
+                                            aria-label="Remove image"
+                                        >
+                                            <ImageIcon className="h-4 w-4" />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
                         </div>
 
                         <DialogFooter>

@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ServesStoredImage;
 use App\Http\Requests\Product\StoreProductRequest;
 use App\Http\Requests\Product\UpdateProductRequest;
+use App\Models\Brand;
 use App\Models\Product;
 use App\Models\Stock;
 use App\Services\ImageOptimizationService;
+use App\Services\ImageService;
 use App\Services\ProductService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,16 +24,22 @@ class ProductController extends Controller
     public function __construct(
         protected ProductService $productService,
         protected ImageOptimizationService $imageService,
+        protected ImageService $imageService2,
     ) {}
 
     public function index(Request $request): Response
     {
         $filters = $request->only(['search', 'brand_id']);
         $products = $this->productService->getPaginatedProducts($filters);
+        $brands = Brand::query()
+            ->select('id', 'brand_name')
+            ->orderBy('brand_name')
+            ->get();
 
         return Inertia::render('product/index', [
             'products' => $products,
             'filters' => $filters,
+            'brands' => $brands,
         ]);
     }
 
@@ -43,24 +51,35 @@ class ProductController extends Controller
     public function store(StoreProductRequest $request): RedirectResponse
     {
         $data = $request->validated();
-        unset($data['image']);
+        $image = $request->file('image');
+        $imageUrl = $request->string('image_url')->toString();
+        unset($data['image'], $data['image_url']);
 
         if (isset($data['size_stocks']) && is_array($data['size_stocks'])) {
             $data['size_stocks'] = $this->sanitizeSizeStocks($data['size_stocks']);
             $data['stock'] = array_sum($data['size_stocks']);
         }
 
-        $product = $this->productService->createProduct($data);
-
-        if ($request->hasFile('image')) {
+        // Handle image: uploaded file takes precedence, then image_url, then placeholder
+        if ($image) {
             try {
-                $path = $this->imageService->store($request->file('image'), 'products');
-                if ($path) {
-                    $product->update(['img' => $path]);
-                }
+                $data['img'] = $this->imageService2->storeAsAvif($image, 'products');
             } catch (\Throwable $e) {
                 // Image processing never blocks product creation.
             }
+        } elseif ($imageUrl !== '') {
+            $data['img'] = $imageUrl;
+        } else {
+            // Will be set after product creation since we need the name
+            $data['img'] = null;
+        }
+
+        $product = $this->productService->createProduct($data);
+
+        // Set placeholder if no image was provided
+        if (empty($product->img)) {
+            $placeholder = $this->imageService2->placeholderAvif($product->name);
+            $product->update(['img' => $placeholder]);
         }
 
         return redirect()->route('product.index')
@@ -95,8 +114,10 @@ class ProductController extends Controller
     {
         $data = $request->validated();
         $hasImage = $request->hasFile('image');
+        $image = $request->file('image');
+        $imageUrl = $request->string('image_url')->toString();
         $removeImage = $request->boolean('remove_image');
-        unset($data['image'], $data['remove_image']);
+        unset($data['image'], $data['image_url'], $data['remove_image']);
 
         if (isset($data['size_stocks']) && is_array($data['size_stocks'])) {
             $data['size_stocks'] = $this->sanitizeSizeStocks($data['size_stocks']);
@@ -104,20 +125,23 @@ class ProductController extends Controller
         }
 
         $oldImg = $product->img;
-        $this->productService->updateProduct($product, $data);
 
-        if ($hasImage) {
+        // Handle image: uploaded file takes precedence, then image_url, then remove_image
+        if ($image) {
             try {
-                $path = $this->imageService->store($request->file('image'), 'products');
-                if ($path) {
-                    $product->update(['img' => $path]);
-                    $this->deleteProductImage($oldImg);
-                }
+                $data['img'] = $this->imageService2->storeAsAvif($image, 'products');
             } catch (\Throwable $e) {
                 // Image processing never blocks product updates.
             }
+        } elseif ($imageUrl !== '') {
+            $data['img'] = $imageUrl;
         } elseif ($removeImage) {
-            $product->update(['img' => null]);
+            $data['img'] = null;
+        }
+
+        $this->productService->updateProduct($product, $data);
+
+        if ($hasImage || $removeImage) {
             $this->deleteProductImage($oldImg);
         }
 
@@ -141,9 +165,15 @@ class ProductController extends Controller
 
     private function deleteProductImage(?string $path): void
     {
-        if ($path !== null && Storage::disk('public')->exists($path)) {
-            Storage::disk('public')->delete($path);
+        if ($path === null) {
+            return;
         }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return;
+        }
+
+        Storage::disk('public')->delete($path);
     }
 
     /**

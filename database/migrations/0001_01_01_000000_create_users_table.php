@@ -28,8 +28,6 @@ return new class extends Migration
             $table->string('billing_city')->nullable()->after('billing_address');
             $table->string('billing_postal_code', 30)->nullable()->after('billing_city');
             $table->string('billing_country', 100)->nullable()->after('billing_postal_code');
-            $table->decimal('latitude', 10, 7)->nullable();
-            $table->decimal('longitude', 10, 7)->nullable();
             $table->longText('img')->nullable();
             $table->string('payment_method', 50)->nullable()->after('billing_country');
             $table->string('payment_reference', 100)->nullable()->after('payment_method');

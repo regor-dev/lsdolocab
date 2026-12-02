@@ -32,9 +32,9 @@ class ProductImageTest extends TestCase
 
         $product = Product::query()->firstOrFail();
         $this->assertStringStartsWith('products/', $product->img);
-        $this->assertStringEndsWith('.webp', $product->img);
+        $this->assertStringEndsWith('.avif', $product->img);
         $this->assertTrue(Storage::disk('public')->exists($product->img));
-        $this->assertSame('image/webp', image_type_to_mime_type(
+        $this->assertSame('image/avif', image_type_to_mime_type(
             getimagesize(Storage::disk('public')->path($product->img))[2]
         ));
     }

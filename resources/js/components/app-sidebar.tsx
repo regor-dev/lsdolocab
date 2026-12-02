@@ -37,11 +37,6 @@ const mainNavItems: NavItem[] = [
         url: '/admin/user',
         icon: UserRound,
     },
-    {
-        title: 'Roles',
-        url: '/admin/role',
-        icon: ShieldCheck,
-    },
 ];
 
 export function AppSidebar() {

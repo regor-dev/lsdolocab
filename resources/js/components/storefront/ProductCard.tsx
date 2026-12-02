@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { Eye, Package, ShoppingCart } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, Package, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 
 interface StorefrontProduct {
@@ -16,15 +16,27 @@ interface StorefrontProduct {
     stock?: number;
     image: string | null;
     image_url: string | null;
+    img?: string | null;
+    images: string[];
 }
 
 export interface ProductCardProps {
     product: StorefrontProduct;
     inCartQty: number;
+    unavailable: boolean;
+    atStockLimit: boolean;
     onAddToCart: (product: StorefrontProduct) => void;
     onBuyNow: (product: StorefrontProduct) => void;
     onViewDetails?: (product: StorefrontProduct) => void;
     buyingNow?: boolean;
+}
+
+function resolveImageUrl(image: string): string {
+    if (!image) return '';
+    if (image.startsWith('http://') || image.startsWith('https://')) return image;
+    if (image.startsWith('images/')) return '/' + image;
+    if (image.startsWith('products/')) return '/storage/' + image;
+    return '/' + image;
 }
 
 function cleanText(value: string | null | undefined): string {
@@ -40,7 +52,10 @@ export default function ProductCard({
     buyingNow,
 }: ProductCardProps) {
     const [imageFailed, setImageFailed] = useState(false);
+    const [activeImageIndex, setActiveImageIndex] = useState(0);
     const imageSrc = product.image_url || product.image;
+    const images = (product.images ?? (product.img ? [product.img] : [])).filter(Boolean);
+    const hasMultipleImages = images.length > 1;
     const stock = product.available_stock ?? product.stock ?? 0;
     const isOutOfStock = stock <= 0;
     const isLowStock = stock > 0 && stock <= 10;
@@ -49,21 +64,71 @@ export default function ProductCard({
     const cleanColor = cleanText(product.color);
     const cleanSize = cleanText(product.size);
 
+    const activeImage = hasMultipleImages ? images[activeImageIndex] : (imageSrc || '');
+    const resolvedActiveImage = activeImage ? resolveImageUrl(activeImage) : '';
+
     return (
         <article className={`bg-card group overflow-hidden rounded-2xl border transition duration-300 hover:-translate-y-1 hover:shadow-lg${isOutOfStock ? ' opacity-70' : ''}`}>
             <div className={`bg-muted relative aspect-[4/3] overflow-hidden${isOutOfStock ? ' grayscale opacity-50' : ''}`}>
-                {imageSrc && !imageFailed ? (
-                    <img
-                        className="size-full object-cover transition duration-500 group-hover:scale-105"
-                        src={imageSrc}
-                        alt={product.name}
-                        loading="lazy"
-                        onError={() => setImageFailed(true)}
-                    />
+                {hasMultipleImages ? (
+                    <>
+                        <button
+                            type="button"
+                            onClick={() => setActiveImageIndex((i) => (i === 0 ? images.length - 1 : i - 1))}
+                            className="absolute left-3 top-1/2 -translate-y-1/2 z-10 p-2 bg-black/30 text-white rounded-full hover:bg-black/50 transition opacity-0 group-hover:opacity-100"
+                            aria-label="Previous image"
+                        >
+                            <ChevronLeft className="size-5" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveImageIndex((i) => (i === images.length - 1 ? 0 : i + 1))}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 z-10 p-2 bg-black/30 text-white rounded-full hover:bg-black/50 transition opacity-0 group-hover:opacity-100"
+                            aria-label="Next image"
+                        >
+                            <ChevronRight className="size-5" />
+                        </button>
+                        {resolvedActiveImage && !imageFailed ? (
+                            <img
+                                className="size-full object-cover transition duration-500 group-hover:scale-105"
+                                src={resolvedActiveImage}
+                                alt={product.name}
+                                loading="lazy"
+                                onError={() => setImageFailed(true)}
+                            />
+                        ) : (
+                            <div className="flex size-full items-center justify-center bg-neutral-900 text-neutral-400">
+                                <Package className="size-16" strokeWidth={1.5} aria-hidden="true" />
+                            </div>
+                        )}
+                        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex gap-1.5">
+                            {images.map((_, index) => (
+                                <button
+                                    key={index}
+                                    type="button"
+                                    onClick={() => setActiveImageIndex(index)}
+                                    className={`h-1.5 w-1.5 rounded-full transition ${
+                                        activeImageIndex === index ? 'bg-white' : 'bg-white/50 hover:bg-white/70'
+                                    }`}
+                                    aria-label={`Image ${index + 1}`}
+                                />
+                            ))}
+                        </div>
+                    </>
                 ) : (
-                    <div className="flex size-full items-center justify-center bg-neutral-900 text-neutral-400">
-                        <Package className="size-16" strokeWidth={1.5} aria-hidden="true" />
-                    </div>
+                    imageSrc && !imageFailed ? (
+                        <img
+                            className="size-full object-cover transition duration-500 group-hover:scale-105"
+                            src={resolveImageUrl(imageSrc)}
+                            alt={product.name}
+                            loading="lazy"
+                            onError={() => setImageFailed(true)}
+                        />
+                    ) : (
+                        <div className="flex size-full items-center justify-center bg-neutral-900 text-neutral-400">
+                            <Package className="size-16" strokeWidth={1.5} aria-hidden="true" />
+                        </div>
+                    )
                 )}
                 {isOutOfStock && (
                     <span className="absolute inset-0 flex items-center justify-center pointer-events-none">

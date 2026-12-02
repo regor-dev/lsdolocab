@@ -16,6 +16,8 @@ return new class extends Migration
             $table->string('brand_name');
             $table->longText('img')->nullable();
             $table->timestamps();
+            // Admin filter lookups by brand_name.
+            $table->index('brand_name', 'brands_brand_name_index');
         });
     }
 

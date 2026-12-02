@@ -25,6 +25,8 @@ return new class extends Migration
             $table->string('guard_name');
             $table->timestamps();
             $table->unique(['name', 'guard_name']);
+            // Admin list ordering.
+            $table->index('created_at', 'roles_created_at_index');
         });
 
         Schema::create('model_has_permissions', function (Blueprint $table) {

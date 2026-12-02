@@ -14,13 +14,15 @@ return new class extends Migration
         Schema::create('stocks', function (Blueprint $table) {
             $table->id();
             $table->foreignId('product_id')->constrained('products')->cascadeOnDelete();
-           $table->enum('status', 
+           $table->enum('status',
             ['in_stock', 'low_stock', 'out_of_stock'])
             ->default('in_stock');
             $table->integer('quantity');
             $table->timestamps();
             // Index-only GROUP BY status + SUM(quantity) for the dashboard, and the low-stock list.
             $table->index(['status', 'quantity'], 'stocks_status_quantity_index');
+            // Ensure one stock row per product (matches StockController validation).
+            $table->unique('product_id', 'stocks_product_id_unique');
         });
     }
 

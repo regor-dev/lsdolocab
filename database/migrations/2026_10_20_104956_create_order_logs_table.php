@@ -13,8 +13,11 @@ return new class extends Migration
     {
         Schema::create('order_logs', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('order_item_id')->constrained('order_items')->cascadeOnDelete();
-            $table->foreignId('stock_movement_id')->constrained('stock_movements')->cascadeOnDelete();
+            $table->foreignId('order_id')->nullable()->constrained('orders')->cascadeOnDelete()->after('id');
+            $table->foreignId('user_id')->nullable()->constrained('users')->cascadeOnDelete()->after('order_id');
+            $table->string('action')->nullable()->after('user_id');
+            $table->foreignId('order_item_id')->nullable()->constrained('order_items')->cascadeOnDelete();
+            $table->foreignId('stock_movement_id')->nullable()->constrained('stock_movements')->cascadeOnDelete();
             $table->timestamps();
         });
     }

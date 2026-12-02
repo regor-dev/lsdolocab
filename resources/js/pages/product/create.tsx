@@ -1,6 +1,6 @@
 import AppLayout from '@/layouts/app-layout';
 import { router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Loader2, PackagePlus, Save } from 'lucide-react';
+import { ArrowLeft, Loader2, PackagePlus, Save, Image as ImageIcon } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,7 @@ interface ProductFormData {
     product_var_id: string;
     description: string;
     image: File | null;
+    image_url: string;
     size_stocks: Record<string, string>;
 }
 
@@ -38,6 +39,7 @@ export default function ProductCreate({ brands = [] }: ProductCreateProps) {
         product_var_id: '',
         description: '',
         image: null as File | null,
+        image_url: '',
         size_stocks: Object.fromEntries(US_SHOE_SIZES.map((size) => [String(size), ''])),
     });
     const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -54,6 +56,14 @@ export default function ProductCreate({ brands = [] }: ProductCreateProps) {
         return () => URL.revokeObjectURL(previewUrl);
     }, [data.image]);
 
+    useEffect(() => {
+        if (data.image_url && !data.image) {
+            setImagePreview(data.image_url);
+        } else if (!data.image && !data.image_url) {
+            setImagePreview(null);
+        }
+    }, [data.image_url, data.image]);
+
     const handleSizeStockChange = (size: number, value: string) => {
         setData('size_stocks', { ...data.size_stocks, [String(size)]: value });
     };
@@ -66,6 +76,21 @@ export default function ProductCreate({ brands = [] }: ProductCreateProps) {
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         post('/admin/product');
+    };
+
+    const handleImageUrlChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setData('image_url', e.target.value);
+        setData('image', null);
+    };
+
+    const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setData('image', e.currentTarget.files?.[0] ?? null);
+        setData('image_url', '');
+    };
+
+    const clearImage = () => {
+        setData('image', null);
+        setData('image_url', '');
     };
 
     return (
@@ -190,21 +215,64 @@ export default function ProductCreate({ brands = [] }: ProductCreateProps) {
                                 </p>
                             </div>
 
+                            {/* Product Image */}
                             <div className="space-y-2">
-                                <Label htmlFor="image">Product Image</Label>
-                                <Input
-                                    id="image"
-                                    type="file"
-                                    accept="image/*"
-                                    onChange={(e) => setData('image', e.currentTarget.files?.[0] ?? null)}
-                                />
-                                <p className="text-muted-foreground text-xs">
-                                    JPEG, PNG, or WebP. Maximum size: 45 KB and dimensions: 4096 x 4096 (to fit the products.img column).
-                                </p>
-                                {errors.image && <p className="text-destructive text-xs">{errors.image}</p>}
-                                {imagePreview && (
-                                    <img src={imagePreview} alt="Product image preview" className="h-40 w-40 rounded-md border object-cover" />
-                                )}
+                                <Label htmlFor="image" className="text-sm font-medium">
+                                    Product Image
+                                </Label>
+                                <div className="space-y-3">
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        <div className="space-y-2">
+                                            <Label htmlFor="image_file" className="text-xs font-medium text-muted-foreground">
+                                                Upload Image
+                                            </Label>
+                                            <Input
+                                                id="image_file"
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={handleImageFileChange}
+                                                disabled={!!data.image_url && !data.image}
+                                            />
+                                            <p className="text-muted-foreground text-xs">
+                                                JPEG, PNG, or WebP. Max 5 MB.
+                                            </p>
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label htmlFor="image_url" className="text-xs font-medium text-muted-foreground">
+                                                Or Image URL
+                                            </Label>
+                                            <Input
+                                                id="image_url"
+                                                type="url"
+                                                placeholder="https://example.com/image.webp"
+                                                value={data.image_url}
+                                                onChange={handleImageUrlChange}
+                                                disabled={!!data.image}
+                                            />
+                                            <p className="text-muted-foreground text-xs">
+                                                Direct link to a .webp image (e.g., from placehold.co).
+                                            </p>
+                                        </div>
+                                    </div>
+                                    {errors.image && <p className="text-destructive text-xs">{errors.image}</p>}
+                                    {imagePreview && (
+                                        <div className="relative group">
+                                            <img
+                                                src={imagePreview}
+                                                alt="Product image preview"
+                                                className="h-40 w-40 rounded-md border object-cover"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={clearImage}
+                                                className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-full bg-destructive/90 text-destructive-foreground hover:bg-destructive"
+                                                aria-label="Remove image"
+                                            >
+                                                <ImageIcon className="h-4 w-4" />
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
                             </div>
 
                             {/* Description Input */}

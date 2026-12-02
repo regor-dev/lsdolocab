@@ -20,17 +20,17 @@ class DatabaseSeederTest extends TestCase
 
         $expectedCounts = [
             'roles' => 4, // Admin, Staff, Customer + Delivery Rider (NegrosUserSeeder)
-            'brands' => 11, // 5 (DatabaseSeeder) + 9 (StorefrontCatalogSeeder) − 3 shared names
-            'size_categories' => 10, // 5 (DatabaseSeeder) + 5 (StorefrontCatalogSeeder)
+            'brands' => 5, // 5 from DatabaseSeeder only
+            'size_categories' => 5, // 5 from DatabaseSeeder only
             'movement_types' => 2, // stock in, stock out
-            'product_variants' => 29, // 5 (DatabaseSeeder) + 24 (StorefrontCatalogSeeder)
-            'products' => 29, // 5 (DatabaseSeeder) + 24 (StorefrontCatalogSeeder)
-            'stocks' => 29, // 5 (DatabaseSeeder) + 24 (StorefrontCatalogSeeder)
-            'stock_movements' => 5,
-            'orders' => 5,
-            'order_items' => 5,
-            'stock_logs' => 5,
-            'order_logs' => 4, // one order stays pending, so no OrderLog is written for it
+            'product_variants' => 5, // 5 from DatabaseSeeder only
+            'products' => 5, // 5 from DatabaseSeeder only
+            'stocks' => 5, // 5 from DatabaseSeeder only
+            'stock_movements' => 5, // 5 from DatabaseSeeder only
+            'orders' => 5, // 5 from DatabaseSeeder only
+            'order_items' => 5, // 5 from DatabaseSeeder only
+            'stock_logs' => 5, // 5 from DatabaseSeeder only
+            'order_logs' => 4, // 1 order stays pending, so no OrderLog is written for it
         ];
 
         foreach ($expectedCounts as $table => $expected) {
@@ -62,7 +62,11 @@ class DatabaseSeederTest extends TestCase
         $this->assertTrue(Hash::check('qwerty123', $admin->password));
 
         foreach (['brands', 'products'] as $table) {
-            $this->assertSame(5, DB::table($table)->where('img', 'like', 'data:image/svg+xml;base64,%')->count());
+            $expectedCount = 5;
+            $this->assertSame($expectedCount, DB::table($table)->where(function ($query) {
+                $query->where('img', 'like', 'data:image/svg+xml;base64,%')
+                      ->orWhere('img', 'like', 'images/products/%');
+            })->count());
         }
         $this->assertSame(7, DB::table('users')->where('img', 'like', 'data:image/svg+xml;base64,%')->count());
     }

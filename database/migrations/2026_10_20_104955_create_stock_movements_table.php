@@ -13,9 +13,11 @@ return new class extends Migration
     {
         Schema::create('stock_movements', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('user_id')->nullable()->constrained('users')->cascadeOnDelete()->after('id');
             $table->foreignId('product_id')->constrained('products')->cascadeOnDelete();
             $table->foreignId('movement_id')->constrained('movement_types')->cascadeOnDelete();
             $table->integer('quantity_change');
+            $table->string('size')->nullable()->after('quantity_change');
             $table->timestamps();
         });
     }

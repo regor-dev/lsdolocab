@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('customer_name');
             $table->string('customer_email')->nullable()->after('customer_name');
             $table->string('customer_phone')->nullable()->after('customer_email');
-            $table->string('order_number');
+            $table->string('order_number')->unique();
             $table->date('order_date');
             $table->enum('status',
             ['pending', 'processing', 'completed', 'cancelled'])
