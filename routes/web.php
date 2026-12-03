@@ -1,10 +1,12 @@
 <?php
 
-
-
 use Inertia\Inertia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Models\Order;
+use App\Models\Stock;
+use App\Models\StockLog;
+use App\Models\StockMovement;
 use App\Http\Controllers\AboutController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\UserController;
@@ -24,8 +26,6 @@ use App\Http\Controllers\SizeCategoryController;
 use App\Http\Controllers\StockMovementController;
 use App\Http\Controllers\ProductVariantController;
 use App\Services\Location\PhilippineLocationService;
-
-
 
 Route::get('/', function () {
     return Inertia::render('welcome');
@@ -52,19 +52,103 @@ Route::middleware(['auth'])->group(function () {
         ->middleware(['role:Customer', 'profile.complete'])
         ->name('checkout.success');
 
-    Route::get('dashboard', DashboardController::class)
-            ->middleware(['profile.complete'])
-            ->name('dashboard');
+    Route::get('dashboard', function (Request $request) {
+        $user = $request->user();
+        $isStaffOnly = $user && (
+            (method_exists($user, 'hasRole') && $user->hasRole('Staff') && ! $user->hasRole('Admin'))
+            || (isset($user->role) && strtolower((string) $user->role) === 'staff')
+        );
 
-        Route::get('user/{user}/avatar', [UserController::class, 'avatar'])->name('user.avatar');
-        Route::get('brand/{brand}/image', [BrandController::class, 'showImage'])->name('brand.image');
-        Route::get('product/{product}/image', [ProductController::class, 'showImage'])->name('product.image');
+        if ($isStaffOnly) {
+            return redirect()->route('staff.dashboard');
+        }
 
-        Route::middleware(['role:Customer'])->group(function () {
-            Route::get('shop', [ProductController::class, 'shop'])->name('shop');
-            Route::get('orders', [OrderController::class, 'customerHistory'])->name('orders.history');
-            Route::delete('orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
-        });
+        return app(DashboardController::class)($request);
+    })
+        ->middleware(['profile.complete'])
+        ->name('dashboard');
+
+    Route::get('user/{user}/avatar', [UserController::class, 'avatar'])->name('user.avatar');
+    Route::get('brand/{brand}/image', [BrandController::class, 'showImage'])->name('brand.image');
+    Route::get('product/{product}/image', [ProductController::class, 'showImage'])->name('product.image');
+
+    Route::middleware(['role:Customer'])->group(function () {
+        Route::get('shop', [ProductController::class, 'shop'])->name('shop');
+        Route::get('orders', [OrderController::class, 'customerHistory'])->name('orders.history');
+        Route::delete('orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
+    });
+
+    // Staff-only Dashboard
+    Route::middleware(['role:Staff', 'profile.complete'])->group(function () {
+        Route::get('/staff/dashboard', function (Request $request) {
+            $user = $request->user();
+
+            $pendingOrders = Order::where('status', 'pending')->count();
+            $processingOrders = Order::where('status', 'processing')->count();
+
+            $lowStockQuery = Stock::with(['product.brand'])
+                ->where('quantity', '<=', 10)
+                ->orderBy('quantity', 'asc');
+
+            $lowStockCount = (clone $lowStockQuery)->count();
+            $lowStockItems = $lowStockQuery->take(5)->get()->map(function ($s) {
+                $qty = (int) ($s->quantity ?? 0);
+                return [
+                    'id' => $s->id,
+                    'name' => $s->product?->name ?? 'Unknown Product',
+                    'brand_name' => $s->product?->brand?->name ?? '—',
+                    'quantity' => $qty,
+                    'status' => $qty <= 0 ? 'out_of_stock' : 'low_stock',
+                ];
+            });
+
+            $recentOrders = Order::with('user')
+                ->whereIn('status', ['pending', 'processing'])
+                ->latest()
+                ->take(5)
+                ->get();
+
+            $userMovements = StockMovement::with('product')
+                ->where('user_id', $user->id)
+                ->latest()
+                ->get();
+
+            $latestLogByMovement = StockLog::whereIn('stock_movement_id', $userMovements->pluck('id'))
+                ->latest()
+                ->get()
+                ->groupBy('stock_movement_id')
+                ->map(fn ($logs) => $logs->first());
+
+            $pendingStockRequests = $userMovements->filter(function ($m) use ($latestLogByMovement) {
+                $status = $latestLogByMovement->get($m->id)?->status ?? $m->status ?? 'pending';
+                return strtolower((string) $status) === 'pending';
+            })->count();
+
+            $recentMovements = $userMovements->take(5)->map(function ($m) use ($latestLogByMovement) {
+                $status = $latestLogByMovement->get($m->id)?->status ?? $m->status ?? 'pending';
+                return [
+                    'id' => $m->id,
+                    'product_name' => $m->product?->name ?? '—',
+                    'size' => $m->size,
+                    'quantity' => (int) ($m->quantity_change ?? $m->quantity ?? 0),
+                    'status' => strtolower((string) $status),
+                    'created_at' => $m->created_at?->toISOString(),
+                ];
+            })->values();
+
+            return Inertia::render('staff-dashboard', [
+                'stats' => [
+                    'pending_orders' => $pendingOrders,
+                    'processing_orders' => $processingOrders,
+                    'low_stock_count' => $lowStockCount,
+                    'pending_stock_requests' => $pendingStockRequests,
+                ],
+                'recentOrders' => $recentOrders,
+                'lowStockItems' => $lowStockItems,
+                'recentMovements' => $recentMovements,
+            ]);
+        })->name('staff.dashboard');
+    });
 
     Route::middleware(['role:Admin|Staff', 'profile.complete'])->group(function () {
         Route::get('/staff-orders', [OrderController::class, 'staffIndex'])->name('staff-orders.index');
@@ -77,7 +161,7 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('/stocks/{stock}', [StockController::class, 'destroy'])->name('stocks.destroy');
         Route::get('/stocklog', fn () => redirect()->to('/stocks'));
         Route::post('/stock-movements', [StockMovementController::class, 'store'])->name('stock-movements.store');
-        });
+    });
 
     Route::middleware(['auth', 'role:Admin', 'profile.complete'])->prefix('admin')->group(function () {
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');

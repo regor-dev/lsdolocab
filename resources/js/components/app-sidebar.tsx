@@ -43,19 +43,25 @@ export function AppSidebar() {
     const { auth } = usePage<SharedData>().props;
     const roles = auth?.user?.roles?.map((role) => role.role_name) ?? [];
     const isAdmin = roles.includes('Admin');
-    const isStaff = roles.includes('Staff') || isAdmin;
+    const isStaffOnly = roles.includes('Staff') && !isAdmin;
 
     const visibleNavItems = isAdmin
         ? mainNavItems
-        : isStaff
+        : isStaffOnly
         ? mainNavItems
-              .filter((item) => ['Orders', 'Stock'].includes(item.title))
-              .map((item) =>
-                  item.title === 'Orders'
-                      ? { ...item, url: '/staff-orders' }
-                      : item
-              )
+              .filter((item) => ['Dashboard', 'Orders', 'Stock'].includes(item.title))
+              .map((item) => {
+                  if (item.title === 'Dashboard') {
+                      return { ...item, url: '/staff/dashboard' };
+                  }
+                  if (item.title === 'Orders') {
+                      return { ...item, url: '/staff-orders' };
+                  }
+                  return item;
+              })
         : mainNavItems.slice(0, 1);
+
+    const homeUrl = isStaffOnly ? '/staff/dashboard' : '/dashboard';
 
     return (
         <Sidebar collapsible="icon" variant="inset">
@@ -63,7 +69,7 @@ export function AppSidebar() {
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <SidebarMenuButton size="lg" asChild>
-                            <Link href="/dashboard" prefetch>
+                            <Link href={homeUrl} prefetch>
                                 <AppLogo />
                             </Link>
                         </SidebarMenuButton>
