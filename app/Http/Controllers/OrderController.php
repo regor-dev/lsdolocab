@@ -130,15 +130,22 @@ class OrderController extends CrudResourceController
 
     public function customerHistory(Request $request): Response
     {
-        $orders = $this->checkoutService->customerOrderHistory($request->user())
-            ->getCollection()
-            ->loadMissing(['orderItems.product.brand', 'orderItems.product.variant', 'orderLogs']);
+        $validated = $request->validate([
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'status'   => ['nullable', 'string', 'max:20', Rule::in(['pending', 'processing', 'completed', 'cancelled'])],
+            'page'     => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $orders = $this->checkoutService->customerOrderHistory($request->user(), [
+            'per_page' => $validated['per_page'] ?? 15,
+            'status'   => $validated['status'] ?? null,
+            'page'     => $validated['page'] ?? 1,
+        ]);
 
         return Inertia::render('orders/history', [
-            'orders' => $orders->map(fn (Order $order) => $this->checkoutService->transformOrder($order))->all(),
+            'orders' => $orders->getCollection()->map(fn (Order $order) => $this->checkoutService->transformOrder($order))->all(),
             'pagination' => [
                 'total' => $orders->total(),
-                'count' => $orders->count(),
                 'per_page' => $orders->perPage(),
                 'current_page' => $orders->currentPage(),
                 'last_page' => $orders->lastPage(),

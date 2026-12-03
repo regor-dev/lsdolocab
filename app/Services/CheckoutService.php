@@ -219,10 +219,23 @@ class CheckoutService
         });
     }
 
-    /** @return \Illuminate\Contracts\Pagination\LengthAwarePaginator<int, Order> */
-    public function customerOrderHistory(User $customer): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    /**
+     * @param  array{per_page?: int, status?: string|null, page?: int}  $filters
+     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator<int, Order>
+     */
+    public function customerOrderHistory(User $customer, array $filters = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
     {
-        return Order::customerHistory($customer)->paginate(15);
+        $perPage = max(1, min((int) ($filters['per_page'] ?? 15), 100));
+        $page = max(1, (int) ($filters['page'] ?? 1));
+
+        $query = Order::customerHistory($customer)
+            ->with('orderLogs');
+
+        if ($status = $filters['status'] ?? null) {
+            $query->where('status', $status);
+        }
+
+        return $query->paginate($perPage, ['*'], 'page', $page);
     }
 
     /**
