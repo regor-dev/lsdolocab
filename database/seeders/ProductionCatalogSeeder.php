@@ -78,15 +78,8 @@ class ProductionCatalogSeeder extends Seeder
     private function seedMovementTypes(): void
     {
         $types = [
-            'stock_in',
-            'stock_out',
-            'adjustment',
-            'reserved',
-            'released',
-            'transfer_in',
-            'transfer_out',
-            'damaged',
-            'returned',
+            'stock in',
+            'stock out',
         ];
 
         foreach ($types as $type) {
