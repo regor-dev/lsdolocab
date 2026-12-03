@@ -4,6 +4,7 @@ use Inertia\Inertia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Models\Order;
+use App\Models\Review;
 use App\Models\Stock;
 use App\Models\StockLog;
 use App\Models\StockMovement;
@@ -28,10 +29,18 @@ use App\Http\Controllers\ProductVariantController;
 use App\Services\Location\PhilippineLocationService;
 
 Route::get('/', function () {
-    return Inertia::render('welcome');
+    $reviews = Review::latest()->get();
+    $averageRating = $reviews->count() > 0 ? round($reviews->avg('rating'), 1) : 0;
+    $totalReviews = $reviews->count();
+
+    return Inertia::render('welcome', [
+        'reviews' => $reviews,
+        'averageRating' => $averageRating,
+        'totalReviews' => $totalReviews,
+    ]);
 })->name('home');
 
-Route::get('/about', [AboutController::class, 'index'])->name('about');
+Route::redirect('/about', '/#about')->name('about');
 Route::post('/about/reviews', [AboutController::class, 'store'])->name('about.reviews.store');
 
 Route::middleware(['auth'])->group(function () {
@@ -76,6 +85,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('shop', [ProductController::class, 'shop'])->name('shop');
         Route::get('orders', [OrderController::class, 'customerHistory'])->name('orders.history');
         Route::delete('orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
+        Route::get('reviews', [AboutController::class, 'customerReviews'])->name('customer.reviews');
     });
 
     // Staff-only Dashboard
