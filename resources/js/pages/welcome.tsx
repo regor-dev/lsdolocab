@@ -44,7 +44,6 @@ const featuredProducts = [
         brand: 'ASICS',
         category: 'Running Shoes',
         price: '₱5,495',
-        available: true,
         image: 'https://0990b9.a-cdn.akinoncloud.com/products/2025/02/07/4619271/bf5a74e7-67a9-41e6-9dd2-352c8fcb3458_size3840x3840_cropCenter.jpg',
     },
     {
@@ -53,7 +52,6 @@ const featuredProducts = [
         brand: 'Adidas',
         category: 'Running Shoes',
         price: '₱6,299',
-        available: true,
         image: 'https://images.unsplash.com/photo-1511499008188-de491bbbae98?auto=format&fit=crop&w=800',
     },
     {
@@ -62,7 +60,6 @@ const featuredProducts = [
         brand: 'Nike',
         category: 'Casual Shoes',
         price: '₱4,995',
-        available: false,
         image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800',
     },
 ];
@@ -427,16 +424,6 @@ export default function Welcome({
                                                 <p className="text-[10px] tracking-widest text-gray-500 uppercase">Starting Price</p>
                                                 <span className="text-lg font-bold">{product.price}</span>
                                             </div>
-
-                                            <span
-                                                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                                                    product.available
-                                                        ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-400'
-                                                        : 'border-red-500/40 bg-red-950/30 text-red-400'
-                                                }`}
-                                            >
-                                                {product.available ? 'Available in Store' : 'Currently Unavailable'}
-                                            </span>
                                         </div>
                                     </div>
 
