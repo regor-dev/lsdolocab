@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Hash;
 
 class UserService
 {
-    protected function sanitizeUserData(array $data): array
+    public function sanitizeUserData(array $data): array
     {
         $sanitized = [];
 
@@ -66,7 +66,7 @@ class UserService
      * province, postal_code) from a profile payload. The address may arrive
      * as a JSON object (string or array) or as separate top-level fields.
      */
-    protected function addressParts(array $data): array
+    public function addressParts(array $data): array
     {
         $parts = [];
 

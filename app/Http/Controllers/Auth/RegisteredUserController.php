@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Auth\StoreRegistrationRequest;
+use App\Http\Requests\Auth\StoreRegisteredUserRequest;
 use App\Models\User;
-use App\Services\UserService;
+use App\Services\AuthRegistrationService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -16,7 +16,7 @@ use Inertia\Response;
 
 class RegisteredUserController extends Controller
 {
-    public function __construct(private UserService $userService) {}
+    public function __construct(private AuthRegistrationService $authRegistrationService) {}
 
     /**
      * Show the registration page.
@@ -31,15 +31,15 @@ class RegisteredUserController extends Controller
      *
      * @throws ValidationException
      */
-    public function store(StoreRegistrationRequest $request): RedirectResponse
+    public function store(StoreRegisteredUserRequest $request): RedirectResponse
     {
-        $user = $this->userService->registerCustomer($request->validated());
+        $user = $this->authRegistrationService->registerCustomer($request->validated());
 
         event(new Registered($user));
 
         Auth::login($user);
 
-        return $this->userService->needsProfileCompletion($user)
+        return $this->authRegistrationService->needsProfileCompletion($user)
             ? to_route('profile.complete')
             : to_route('dashboard');
     }

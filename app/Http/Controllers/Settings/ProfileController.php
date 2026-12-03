@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\DeleteAccountRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Services\ProfileService;
 use App\Services\UserService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
@@ -15,7 +16,10 @@ use Inertia\Response;
 
 class ProfileController extends Controller
 {
-    public function __construct(private UserService $userService) {}
+    public function __construct(
+        private ProfileService $profileService,
+        private UserService $userService,
+    ) {}
 
     /**
      * Show the user's profile settings page.
@@ -50,7 +54,7 @@ class ProfileController extends Controller
 
         if ($data) {
             // Preview flow: session data was already validated via the preview request
-            $this->userService->updateProfileSettings($request->user(), $data);
+            $this->profileService->updateProfileSettings($request->user(), $data);
             $request->session()->forget('profile.settings.data');
             return to_route('profile.edit')->with('success', 'Profile updated successfully.');
         }
@@ -88,7 +92,7 @@ class ProfileController extends Controller
             $validated['billing_name'] = $validated['name'];
         }
 
-        $this->userService->updateProfileSettings($request->user(), $validated);
+        $this->profileService->updateProfileSettings($request->user(), $validated);
 
         return to_route('profile.edit')->with('success', 'Profile updated successfully.');
     }

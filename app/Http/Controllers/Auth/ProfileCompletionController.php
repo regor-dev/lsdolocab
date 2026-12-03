@@ -4,7 +4,8 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\CompleteProfileRequest;
-use App\Services\UserService;
+use App\Services\AuthRegistrationService;
+use App\Services\ProfileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,11 +13,14 @@ use Inertia\Response;
 
 class ProfileCompletionController extends Controller
 {
-    public function __construct(private UserService $userService) {}
+    public function __construct(
+        private AuthRegistrationService $authRegistrationService,
+        private ProfileService $profileService,
+    ) {}
 
     public function edit(Request $request): Response|RedirectResponse
     {
-        if (! $this->userService->needsProfileCompletion($request->user())) {
+        if (! $this->authRegistrationService->needsProfileCompletion($request->user())) {
             return to_route('dashboard');
         }
 
@@ -46,7 +50,7 @@ class ProfileCompletionController extends Controller
             if (empty($data['billing_city'] ?? null) && ! empty($data['city'] ?? null)) {
                 $data['billing_city'] = $data['city'];
             }
-            $this->userService->completeProfile($request->user(), $data);
+            $this->profileService->completeProfile($request->user(), $data);
             $request->session()->forget('profile.complete.data');
             return to_route('shop')->with('success', 'Your profile is complete.');
         }
@@ -60,7 +64,7 @@ class ProfileCompletionController extends Controller
             $validated['billing_city'] = $validated['city'];
         }
 
-        $this->userService->completeProfile($request->user(), $validated);
+        $this->profileService->completeProfile($request->user(), $validated);
         return to_route('shop')->with('success', 'Your profile is complete.');
     }
 }
