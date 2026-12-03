@@ -108,6 +108,8 @@ interface PaginatedData<T> {
     next_page_url?: string | null;
 }
 
+type RoleItem = { id?: number; role_name?: string; name?: string } | string;
+
 const US_SIZES = ['6', '6.5', '7', '7.5', '8', '8.5', '9', '9.5', '10', '10.5', '11', '11.5', '12'] as const;
 
 const SHOE_SIZE_OPTIONS = [
@@ -139,10 +141,10 @@ interface Props {
     productStocks?: ProductStock[];
     auth?: {
         user?: {
-            roles?: Array<string | { name: string }>;
+            roles?: RoleItem[];
             role?: string;
         };
-        roles?: Array<string | { name: string }>;
+        roles?: RoleItem[];
     };
 }
 
@@ -301,10 +303,10 @@ export default function StocksIndex({
     const pageProps = usePage<SharedData>().props;
     const auth = propAuth ?? pageProps.auth ?? { user: null, roles: [], permissions: [] };
 
-    const rawRoles: ({ id: number; role_name?: string; name?: string } | string)[] = [
-        ...(Array.isArray(auth?.roles) ? (auth.roles as string[]) : []),
-        ...(Array.isArray(auth?.user?.roles) ? (auth.user.roles as { id: number; role_name?: string; name?: string }[]) : []),
-        ...(auth?.user?.role ? [auth.user.role] : []),
+    const rawRoles: RoleItem[] = [
+        ...(Array.isArray(auth?.roles) ? (auth.roles as RoleItem[]) : []),
+        ...(Array.isArray(auth?.user?.roles) ? (auth.user.roles as RoleItem[]) : []),
+        ...(auth?.user?.role ? [auth.user.role as RoleItem] : []),
     ];
 
     const isAdmin = rawRoles.some((r) => {
@@ -771,30 +773,36 @@ export default function StocksIndex({
                                             </TableCell>
                                             {(isAdmin || isStaff) && (
                                                 <TableCell className="text-right">
-                                                    <div className="flex items-center justify-end gap-3 text-xs font-medium">
-                                                        <button
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        <Button
                                                             type="button"
+                                                            size="sm"
+                                                            variant="outline"
                                                             onClick={() => setViewingStock(stockPayload)}
-                                                            className="text-foreground hover:underline"
+                                                            className="h-8 text-xs"
                                                         >
                                                             View
-                                                        </button>
+                                                        </Button>
                                                         {isAdmin && (
                                                             <>
-                                                                <button
+                                                                <Button
                                                                     type="button"
+                                                                    size="sm"
+                                                                    variant="outline"
                                                                     onClick={() => openEditStock(stockPayload)}
-                                                                    className="text-foreground hover:underline"
+                                                                    className="h-8 text-xs"
                                                                 >
                                                                     Edit
-                                                                </button>
-                                                                <button
+                                                                </Button>
+                                                                <Button
                                                                     type="button"
+                                                                    size="sm"
+                                                                    variant="destructive"
                                                                     onClick={() => setDeletingStock(stockPayload)}
-                                                                    className="text-destructive hover:underline"
+                                                                    className="h-8 text-xs"
                                                                 >
                                                                     Delete
-                                                                </button>
+                                                                </Button>
                                                             </>
                                                         )}
                                                         <Button
@@ -802,6 +810,7 @@ export default function StocksIndex({
                                                             size="sm"
                                                             variant="outline"
                                                             onClick={() => openStockIn(stock.product_id, stock.size)}
+                                                            className="h-8 text-xs"
                                                         >
                                                             + Stock In
                                                         </Button>
@@ -927,14 +936,16 @@ export default function StocksIndex({
                                             </TableCell>
                                             {(isAdmin || isStaff) && (
                                                 <TableCell className="text-right">
-                                                    <div className="flex items-center justify-end gap-3 text-xs font-medium">
-                                                        <button
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        <Button
                                                             type="button"
+                                                            size="sm"
+                                                            variant="outline"
                                                             onClick={() => setViewingMovement(movement)}
-                                                            className="text-foreground hover:underline"
+                                                            className="h-8 text-xs"
                                                         >
                                                             View
-                                                        </button>
+                                                        </Button>
 
                                                         {status === 'pending' && isAdmin && (
                                                             <>
@@ -943,6 +954,7 @@ export default function StocksIndex({
                                                                     size="sm"
                                                                     variant="outline"
                                                                     onClick={() => handleApprove(movement.id)}
+                                                                    className="h-8 text-xs"
                                                                 >
                                                                     Approve
                                                                 </Button>
@@ -951,6 +963,7 @@ export default function StocksIndex({
                                                                     size="sm"
                                                                     variant="destructive"
                                                                     onClick={() => handleReject(movement.id)}
+                                                                    className="h-8 text-xs"
                                                                 >
                                                                     Reject
                                                                 </Button>
