@@ -18,6 +18,7 @@ import {
     type FormEventHandler,
     useCallback,
     useEffect,
+    useRef,
     useState,
 } from 'react';
 
@@ -39,6 +40,7 @@ interface ShopeeAddressFormProps {
         city: string;
         barangay: string;
         zip_code: string;
+        isLocationReady: boolean;
     }) => void;
     error?: string | null;
     provinceError?: string | null;
@@ -67,6 +69,10 @@ function toTitleCase(value: string): string {
         .split(' ')
         .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
         .join(' ');
+}
+
+function normalizeLocationName(value: string): string {
+    return value.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 function latestAllowedBirthDate(minimumAgeYears: number): string {
@@ -116,6 +122,9 @@ export default function CompleteProfile({ sessionData }: { sessionData?: Record<
     const initialPostalCode =
         sessionFormData?.postal_code ?? auth?.user?.billing_postal_code ?? '';
 
+    const [isLocationReady, setIsLocationReady] = useState(false);
+    const [clientAddressError, setClientAddressError] = useState<string | null>(null);
+
     const { data, setData, post, processing, errors } = useForm<ProfileForm>({
         birth_date: sessionFormData?.birth_date ?? auth?.user?.birth_date ?? '',
         address: sessionFormData?.address ?? auth?.user?.address ?? '',
@@ -132,8 +141,58 @@ export default function CompleteProfile({ sessionData }: { sessionData?: Record<
     const underageBirthDate =
         data.birth_date !== '' && data.birth_date > maxBirthDate;
 
+    const handleAddressChange = useCallback(
+        ({
+            province,
+            city,
+            barangay,
+            zip_code,
+            street,
+            isLocationReady: ready,
+        }: {
+            province: string;
+            city: string;
+            barangay: string;
+            zip_code: string;
+            street: string;
+            isLocationReady: boolean;
+        }) => {
+            setIsLocationReady(ready);
+            if (ready) {
+                setClientAddressError(null);
+            }
+            setData((prev) => ({
+                ...prev,
+                postal_code: zip_code,
+                zip_code,
+                province,
+                city,
+                barangay,
+                street,
+                address: JSON.stringify({
+                    street: street.trim(),
+                    barangay,
+                    city,
+                    province,
+                    region: '',
+                    country: 'Philippines',
+                }),
+            }));
+        },
+        [setData],
+    );
+
     const submit: FormEventHandler = (event) => {
         event.preventDefault();
+
+        if (!isLocationReady || !data.province || !data.city || !data.barangay) {
+            setClientAddressError(
+                'Please select a valid province, city/municipality, and barangay from the dropdown lists before saving.',
+            );
+            return;
+        }
+
+        setClientAddressError(null);
         post(route('profile.complete.update'), {
             onSuccess: () => {
                 // Inertia follows the redirect automatically.
@@ -144,41 +203,6 @@ export default function CompleteProfile({ sessionData }: { sessionData?: Record<
     const handleBirthDateChange = (event: ChangeEvent<HTMLInputElement>) => {
         setData('birth_date', event.target.value);
     };
-
-    const handleAddressChange = useCallback(
-        ({
-            province,
-            city,
-            barangay,
-            zip_code,
-            street,
-        }: {
-            province: string;
-            city: string;
-            barangay: string;
-            zip_code: string;
-            street: string;
-        }) => {
-            setData('postal_code', zip_code);
-            setData('zip_code', zip_code);
-            setData('province', province);
-            setData('city', city);
-            setData('barangay', barangay);
-            setData('street', street);
-            setData(
-                'address',
-                JSON.stringify({
-                    street,
-                    barangay,
-                    city,
-                    province,
-                    region: '',
-                    country: 'Philippines',
-                }),
-            );
-        },
-        [setData],
-    );
 
     const firstName = toTitleCase((auth?.user?.name ?? '').split(' ')[0] || '');
 
@@ -366,7 +390,7 @@ export default function CompleteProfile({ sessionData }: { sessionData?: Record<
                                     zip_code={data.zip_code}
                                     street={data.street}
                                     onChange={handleAddressChange}
-                                    error={errors.address}
+                                    error={clientAddressError ?? errors.address}
                                     provinceError={errors.province}
                                     cityError={errors.city}
                                     barangayError={errors.barangay}
@@ -378,7 +402,7 @@ export default function CompleteProfile({ sessionData }: { sessionData?: Record<
                                 {/* Submit CTA */}
                                 <button
                                     type="submit"
-                                    disabled={processing}
+                                    disabled={processing || !isLocationReady}
                                     className="mt-2 inline-flex h-12 w-full items-center justify-center rounded-full bg-black px-8 text-xs font-extrabold tracking-[0.18em] text-white uppercase shadow-md transition hover:bg-neutral-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     {processing ? (
@@ -400,13 +424,25 @@ export default function CompleteProfile({ sessionData }: { sessionData?: Record<
 }
 
 const locationsApi = '/api/locations';
+const locationMemoryCache = new Map<string, LocationOption[]>();
 
-async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+async function fetchLocations(url: string, signal?: AbortSignal): Promise<LocationOption[]> {
+    const cached = locationMemoryCache.get(url);
+    if (cached) {
+        return cached;
+    }
+
     const response = await fetch(url, { signal });
     if (!response.ok) {
         throw new Error(`Location service returned HTTP ${response.status}.`);
     }
-    return response.json() as Promise<T>;
+
+    const json = (await response.json()) as LocationOption[];
+    const normalized = Array.isArray(json) ? json : [];
+    if (normalized.length > 0) {
+        locationMemoryCache.set(url, normalized);
+    }
+    return normalized;
 }
 
 function ShopeeAddressForm({
@@ -427,54 +463,82 @@ function ShopeeAddressForm({
     const [provinces, setProvinces] = useState<LocationOption[]>([]);
     const [cities, setCities] = useState<LocationOption[]>([]);
     const [barangays, setBarangays] = useState<LocationOption[]>([]);
+
     const [provinceCode, setProvinceCode] = useState('');
     const [cityCode, setCityCode] = useState('');
     const [barangayCode, setBarangayCode] = useState('');
+
     const [zipCode, setZipCode] = useState(initialZipCode ?? '');
     const [street, setStreet] = useState(initialStreet);
+
     const [provinceLoading, setProvinceLoading] = useState(false);
+    const [cityLoading, setCityLoading] = useState(false);
+    const [barangayLoading, setBarangayLoading] = useState(false);
     const [locationError, setLocationError] = useState<string | null>(null);
 
-    const selectedProvince = provinces.find((p) => p.code === provinceCode)?.name ?? '';
-    const selectedCity = cities.find((c) => c.code === cityCode)?.name ?? '';
-    const selectedBarangay = barangays.find((b) => b.code === barangayCode)?.name ?? '';
+    // Keep initial values in refs so updating parent form state NEVER re-triggers API fetches
+    const initialProvinceRef = useRef(initialProvince);
+    const initialCityRef = useRef(initialCity);
+    const initialBarangayRef = useRef(initialBarangay);
 
-    const notifyChange = useCallback(() => {
+    const didPreselectProvince = useRef(false);
+    const didPreselectCity = useRef(false);
+    const didPreselectBarangay = useRef(false);
+
+    const matchedProvince = provinces.find((p) => p.code === provinceCode) ?? null;
+    const matchedCity = cities.find((c) => c.code === cityCode) ?? null;
+    const matchedBarangay = barangays.find((b) => b.code === barangayCode) ?? null;
+
+    const selectedProvince = matchedProvince?.name ?? '';
+    const selectedCity = matchedCity?.name ?? '';
+    const selectedBarangay = matchedBarangay?.name ?? '';
+
+    const isLocationReady =
+        !provinceLoading &&
+        !cityLoading &&
+        !barangayLoading &&
+        Boolean(selectedProvince && selectedCity && selectedBarangay);
+
+    useEffect(() => {
         onChange({
             street,
             province: selectedProvince,
             city: selectedCity,
             barangay: selectedBarangay,
-            zip_code: zipCode,
+            zip_code: zipCode.trim(),
+            isLocationReady,
         });
-    }, [zipCode, street, onChange, selectedProvince, selectedCity, selectedBarangay]);
+    }, [
+        street,
+        selectedProvince,
+        selectedCity,
+        selectedBarangay,
+        zipCode,
+        isLocationReady,
+        onChange,
+    ]);
 
+    // 1. Load provinces once on mount.
     useEffect(() => {
+        const url = `${locationsApi}/provinces`;
+        const cached = locationMemoryCache.get(url);
+        if (cached) {
+            setProvinces(cached);
+            return;
+        }
+
         setProvinceLoading(true);
         setLocationError(null);
-        setProvinces([]);
-        setCities([]);
-        setBarangays([]);
-        setProvinceCode('');
-        setCityCode('');
-        setBarangayCode('');
-        setZipCode('');
         const controller = new AbortController();
         (async () => {
             try {
-                const nextProvinces = await fetchJson<LocationOption[]>(
-                    `${locationsApi}/provinces`,
-                    controller.signal,
-                );
+                const nextProvinces = await fetchLocations(url, controller.signal);
                 if (controller.signal.aborted) return;
                 setProvinces(nextProvinces);
-                setLocationError(null);
             } catch (err) {
                 if (!controller.signal.aborted) {
                     setLocationError(
-                        err instanceof Error
-                            ? err.message
-                            : 'Failed to load location options.',
+                        err instanceof Error ? err.message : 'Failed to load provinces.',
                     );
                 }
             } finally {
@@ -484,115 +548,127 @@ function ShopeeAddressForm({
         return () => controller.abort();
     }, []);
 
+    // Preselect saved province once.
     useEffect(() => {
-        if (!initialProvince || provinceCode) return;
-        const match = provinces.find(
-            (p) => p.name.toLowerCase() === initialProvince.toLowerCase(),
-        );
+        const savedProvince = initialProvinceRef.current;
+        if (didPreselectProvince.current || !savedProvince || provinces.length === 0) return;
+        didPreselectProvince.current = true;
+        const target = normalizeLocationName(savedProvince);
+        const match = provinces.find((p) => normalizeLocationName(p.name) === target);
         if (match) {
             setProvinceCode(match.code);
-            setCityCode('');
-            setBarangayCode('');
-            setZipCode('');
-            setCities([]);
-            setBarangays([]);
         }
-    }, [provinces, initialProvince, provinceCode]);
+    }, [provinces]);
 
+    // 2. Load cities ONLY when provinceCode changes.
     useEffect(() => {
         if (!provinceCode) {
             setCities([]);
             setCityCode('');
             setBarangays([]);
             setBarangayCode('');
-            setZipCode('');
             return;
         }
+
+        const url = `${locationsApi}/provinces/${encodeURIComponent(provinceCode)}/cities`;
+        const cached = locationMemoryCache.get(url);
+        if (cached) {
+            setCities(cached);
+            setCityLoading(false);
+            return;
+        }
+
+        setCityLoading(true);
+        setLocationError(null);
+        setCities([]);
+        setBarangays([]);
+        setBarangayCode('');
+
         const controller = new AbortController();
         (async () => {
             try {
-                const nextCities = await fetchJson<LocationOption[]>(
-                    `${locationsApi}/provinces/${encodeURIComponent(provinceCode)}/cities`,
-                    controller.signal,
-                );
+                const nextCities = await fetchLocations(url, controller.signal);
                 if (controller.signal.aborted) return;
                 setCities(nextCities);
+
+                const savedCity = initialCityRef.current;
+                if (!didPreselectCity.current && savedCity) {
+                    didPreselectCity.current = true;
+                    const target = normalizeLocationName(savedCity);
+                    const match = nextCities.find(
+                        (c) => normalizeLocationName(c.name) === target,
+                    );
+                    if (match) {
+                        setCityCode(match.code);
+                        if (match.zip_code != null) {
+                            setZipCode((curr) => curr || String(match.zip_code));
+                        }
+                    }
+                }
             } catch (err) {
                 if (!controller.signal.aborted) {
                     setLocationError(
                         err instanceof Error ? err.message : 'Failed to load cities.',
                     );
                 }
+            } finally {
+                if (!controller.signal.aborted) setCityLoading(false);
             }
         })();
         return () => controller.abort();
     }, [provinceCode]);
 
-    useEffect(() => {
-        if (!initialCity || cityCode) return;
-        const match = cities.find(
-            (c) => c.name.toLowerCase() === initialCity.toLowerCase(),
-        );
-        if (match) {
-            setCityCode(match.code);
-            setBarangayCode('');
-            setZipCode('');
-            setBarangays([]);
-        }
-    }, [cities, initialCity, cityCode]);
-
+    // 3. Load barangays ONLY when cityCode changes.
     useEffect(() => {
         if (!cityCode) {
             setBarangays([]);
             setBarangayCode('');
             return;
         }
+
+        const url = `${locationsApi}/cities/${encodeURIComponent(cityCode)}/barangays`;
+        const cached = locationMemoryCache.get(url);
+        if (cached) {
+            setBarangays(cached);
+            setBarangayLoading(false);
+            return;
+        }
+
+        setBarangayLoading(true);
+        setLocationError(null);
+        setBarangays([]);
+        setBarangayCode('');
+
         const controller = new AbortController();
         (async () => {
             try {
-                const nextBarangays = await fetchJson<LocationOption[]>(
-                    `${locationsApi}/cities/${encodeURIComponent(cityCode)}/barangays`,
-                    controller.signal,
-                );
+                const nextBarangays = await fetchLocations(url, controller.signal);
                 if (controller.signal.aborted) return;
                 setBarangays(nextBarangays);
+
+                const savedBarangay = initialBarangayRef.current;
+                if (!didPreselectBarangay.current && savedBarangay) {
+                    didPreselectBarangay.current = true;
+                    const target = normalizeLocationName(savedBarangay);
+                    const match = nextBarangays.find(
+                        (b) => normalizeLocationName(b.name) === target,
+                    );
+                    if (match) {
+                        setBarangayCode(match.code);
+                    }
+                }
             } catch (err) {
                 if (!controller.signal.aborted) {
                     setLocationError(
                         err instanceof Error ? err.message : 'Failed to load barangays.',
                     );
                 }
+            } finally {
+                if (!controller.signal.aborted) setBarangayLoading(false);
             }
         })();
         return () => controller.abort();
     }, [cityCode]);
-
-    useEffect(() => {
-        if (!initialBarangay || barangayCode) return;
-        const match = barangays.find(
-            (b) => b.name.toLowerCase() === initialBarangay.toLowerCase(),
-        );
-        if (match) setBarangayCode(match.code);
-    }, [barangays, initialBarangay, barangayCode]);
-
-    useEffect(() => {
-        if (!cityCode) return;
-        const match = cities.find((c) => c.code === cityCode);
-        if (!match || match.zip_code == null) return;
-        setZipCode((current) => current || String(match.zip_code));
-    }, [cityCode, cities]);
-
-    useEffect(() => {
-        notifyChange();
-    }, [notifyChange]);
-
-    function handleZipChange(value: string) {
-        setZipCode(value);
-    }
-
-    function handleStreetChange(value: string) {
-        setStreet(value);
-    }
 
     return (
         <div className="space-y-4">
@@ -609,27 +685,24 @@ function ShopeeAddressForm({
                         <MapPin className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
                         <select
                             id="shopee-province"
+                            required
                             value={provinceCode}
-                            disabled={
-                                disabled ||
-                                provinceLoading ||
-                                provinces.length === 0
-                            }
+                            disabled={disabled || provinceLoading || provinces.length === 0}
                             onChange={(event) => {
-                                const selected = provinces.find(
-                                    (p) => p.code === event.target.value,
-                                );
-                                if (!selected) return;
-                                setProvinceCode(selected.code);
+                                const nextCode = event.target.value;
+                                didPreselectProvince.current = true;
+                                didPreselectCity.current = true;
+                                didPreselectBarangay.current = true;
+                                setProvinceCode(nextCode);
                                 setCityCode('');
                                 setBarangayCode('');
                                 setZipCode('');
-                                setCities([]);
-                                setBarangays([]);
                             }}
                             className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 focus:ring-0 focus:outline-none disabled:opacity-50 sm:text-sm"
                         >
-                            <option value="">Select province</option>
+                            <option value="">
+                                {provinceLoading ? 'Loading provinces...' : 'Select province'}
+                            </option>
                             {provinces.map((p) => (
                                 <option key={p.code} value={p.code}>
                                     {p.name}
@@ -651,22 +724,27 @@ function ShopeeAddressForm({
                         <Building2 className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
                         <select
                             id="shopee-city"
+                            required
                             value={cityCode}
-                            disabled={
-                                disabled || !provinceCode || cities.length === 0
-                            }
+                            disabled={disabled || !provinceCode || cityLoading || cities.length === 0}
                             onChange={(event) => {
-                                const selected = cities.find(
-                                    (c) => c.code === event.target.value,
-                                );
-                                if (!selected) return;
-                                setCityCode(selected.code);
+                                const nextCode = event.target.value;
+                                didPreselectCity.current = true;
+                                didPreselectBarangay.current = true;
+                                setCityCode(nextCode);
                                 setBarangayCode('');
-                                setBarangays([]);
+                                const selectedCityObj = cities.find((c) => c.code === nextCode);
+                                setZipCode(
+                                    selectedCityObj?.zip_code != null
+                                        ? String(selectedCityObj.zip_code)
+                                        : '',
+                                );
                             }}
                             className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 focus:ring-0 focus:outline-none disabled:opacity-50 sm:text-sm"
                         >
-                            <option value="">Select city</option>
+                            <option value="">
+                                {cityLoading ? 'Loading cities...' : 'Select city'}
+                            </option>
                             {cities.map((c) => (
                                 <option key={c.code} value={c.code}>
                                     {c.name}
@@ -688,23 +766,30 @@ function ShopeeAddressForm({
                         Barangay
                     </label>
                     <div className="group flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5 transition-all focus-within:border-black focus-within:bg-white focus-within:ring-2 focus-within:ring-black/10">
-                        <Navigation className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
+                        {barangayLoading ? (
+                            <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-black" />
+                        ) : (
+                            <Navigation className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
+                        )}
                         <select
                             id="shopee-barangay"
+                            required
                             value={barangayCode}
                             disabled={
-                                disabled || !cityCode || barangays.length === 0
+                                disabled ||
+                                !cityCode ||
+                                barangayLoading ||
+                                barangays.length === 0
                             }
                             onChange={(event) => {
-                                const selected = barangays.find(
-                                    (b) => b.code === event.target.value,
-                                );
-                                if (!selected) return;
-                                setBarangayCode(selected.code);
+                                didPreselectBarangay.current = true;
+                                setBarangayCode(event.target.value);
                             }}
                             className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 focus:ring-0 focus:outline-none disabled:opacity-50 sm:text-sm"
                         >
-                            <option value="">Select barangay</option>
+                            <option value="">
+                                {barangayLoading ? 'Loading barangays...' : 'Select barangay'}
+                            </option>
                             {barangays.map((b) => (
                                 <option key={b.code} value={b.code}>
                                     {b.name}
@@ -726,9 +811,14 @@ function ShopeeAddressForm({
                         <MapPin className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
                         <input
                             id="shopee-zip"
+                            required
+                            inputMode="numeric"
+                            maxLength={6}
                             value={zipCode}
                             disabled={disabled}
-                            onChange={(event) => handleZipChange(event.target.value)}
+                            onChange={(event) =>
+                                setZipCode(event.target.value.replace(/\D/g, '').slice(0, 6))
+                            }
                             placeholder="e.g. 6119"
                             className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 placeholder:text-neutral-400 focus:ring-0 focus:outline-none sm:text-sm"
                         />
@@ -749,9 +839,10 @@ function ShopeeAddressForm({
                     <Home className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
                     <input
                         id="shopee-street"
+                        required
                         value={street}
                         disabled={disabled}
-                        onChange={(event) => handleStreetChange(event.target.value)}
+                        onChange={(event) => setStreet(event.target.value)}
                         placeholder="e.g. 123 J. Rizal St., Unit 5B"
                         className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 placeholder:text-neutral-400 focus:ring-0 focus:outline-none sm:text-sm"
                     />
@@ -759,11 +850,6 @@ function ShopeeAddressForm({
                 <InputError message={streetError ?? undefined} className="mt-1 text-xs" />
             </div>
 
-            {provinceLoading && (
-                <p className="text-xs text-neutral-500">
-                    Loading location options…
-                </p>
-            )}
             {locationError && (
                 <p role="alert" className="text-xs font-medium text-red-600">
                     {locationError}
@@ -775,7 +861,7 @@ function ShopeeAddressForm({
                 </p>
             )}
             <p className="text-[11px] leading-relaxed text-neutral-500">
-                Select your province, city, and barangay, then enter your street address. Your zip code fills automatically from your city.
+                Select your province, city/municipality, and barangay from the verified lists, then enter your street address. Your zip code fills automatically from your selected city.
             </p>
         </div>
     );

@@ -5,6 +5,7 @@ namespace App\Http\Requests\Auth;
 use App\Services\Location\PhilippineLocationService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class CompleteProfileRequest extends FormRequest
@@ -92,32 +93,8 @@ class CompleteProfileRequest extends FormRequest
              * statically: validation never depends on an external request and
              * never fails closed.
              */
-            'city' => [
-                'nullable',
-                'string',
-                'max:100',
-                Rule::in([
-                    // Negros Occidental
-                    'Bacolod City', 'Bago City', 'Binalbagan', 'Cadiz City',
-                    'Calatrava', 'Candoni', 'Cauayan', 'Don Salvador Benedicto',
-                    'Enrique B. Magalona', 'Escalante City', 'Himamaylan City',
-                    'Hinigaran', 'Hinoba-an', 'Ilog', 'Isabela',
-                    'Kabankalan City', 'La Carlota City', 'La Castellana',
-                    'Manapla', 'Moises Padilla', 'Murcia', 'Paraiso',
-                    'Pontevedra', 'Pulupandan', 'Sagay City', 'San Carlos City',
-                    'San Enrique', 'Silay City', 'Sipalay City', 'Talisay City',
-                    'Toboso', 'Valladolid', 'City of Victorias',
-                    // Negros Oriental
-                    'Amlan', 'Ayungon', 'Bacong', 'Bais City', 'Basay',
-                    'Bayawan City', 'Bindoy', 'Canlaon City', 'Dauin',
-                    'Dumaguete City', 'Guihulngan City', 'Jimalalud',
-                    'La Libertad', 'Mabinay', 'Manjuyod', 'Pamplona',
-                    'San Jose', 'Santa Catalina', 'Siaton', 'Sibulan',
-                    'Tanjay City', 'Tayasan', 'Valencia', 'Vallehermoso',
-                    'Zamboanguita',
-                ]),
-            ],
-            'barangay' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:255'],
+            'barangay' => ['nullable', 'string', 'max:255'],
             'street' => ['nullable', 'string', 'max:255'],
             'cellphone_number' => array_merge(['required', 'string', 'max:20'], [
                 'regex:/^\+639\d{9}$/',
@@ -126,7 +103,7 @@ class CompleteProfileRequest extends FormRequest
             'phone' => $phoneRules,
             'postal_code' => ['nullable', 'string', 'max:30'],
             'billing_postal_code' => ['nullable', 'string', 'max:30'],
-            'province' => ['nullable', 'string', Rule::in(['Negros Occidental', 'Negros Oriental'])],
+            'province' => ['nullable', 'string', 'max:255', Rule::in(['Negros Occidental', 'Negros Oriental'])],
             'gender' => ['nullable', 'string', 'in:Male,Female,Prefer not to say'],
             // Province/city/barangay/street/zip_code arrive nested inside the
             // `address` JSON posted by complete-profile.tsx, never as top-level

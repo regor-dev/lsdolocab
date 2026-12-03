@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Eye, EyeOff, LoaderCircle, Lock, Mail, User, Users } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Eye, EyeOff, LoaderCircle, Lock, Mail, User, Users } from 'lucide-react';
 import { FormEventHandler, useState } from 'react';
 
 import InputError from '@/components/input-error';
@@ -259,12 +259,12 @@ export default function Register() {
                                     <label className="mb-1 block text-[11px] font-bold tracking-[0.14em] text-neutral-500 uppercase">
                                         Gender
                                     </label>
-                                    <div className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-1 transition-all focus-within:border-black focus-within:bg-white focus-within:ring-2 focus-within:ring-black/10">
+                                    <div className="relative flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-1 transition-all focus-within:border-black focus-within:bg-white focus-within:ring-2 focus-within:ring-black/10">
                                         <Users className="h-4 w-4 shrink-0 text-neutral-400" />
                                         <Select value={data.gender} onValueChange={(val) => setData('gender', val)} required>
                                             <SelectTrigger
                                                 aria-label="Gender"
-                                                className="h-9 border-0 bg-transparent px-0 text-base text-neutral-900 shadow-none focus:ring-0 data-[placeholder]:text-neutral-400 sm:text-sm"
+                                                className="h-9 w-full border-0 bg-transparent px-0 text-base text-neutral-900 shadow-none focus:ring-0 data-[placeholder]:text-neutral-400 sm:text-sm appearance-none outline-none focus:outline-none focus:ring-0"
                                                 disabled={processing}
                                             >
                                                 <SelectValue placeholder="Select gender" />
@@ -275,6 +275,7 @@ export default function Register() {
                                                 <SelectItem value="Prefer not to say">Prefer not to say</SelectItem>
                                             </SelectContent>
                                         </Select>
+                                        <ChevronDown className="absolute right-3 h-4 w-4 text-neutral-400 pointer-events-none" />
                                     </div>
                                     <InputError message={errors.gender} className="mt-1 text-xs" />
                                 </div>

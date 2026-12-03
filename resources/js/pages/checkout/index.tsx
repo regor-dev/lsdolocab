@@ -350,6 +350,7 @@ function DeliveryAddressCard({
                 postal_code: values.postal_code,
                 country: values.country,
                 email,
+                redirect_back: true,
             },
             {
                 preserveScroll: true,

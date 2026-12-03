@@ -94,6 +94,12 @@ class ProfileController extends Controller
 
         $this->profileService->updateProfileSettings($request->user(), $validated);
 
+        // If requested from checkout (via redirect_back flag or referrer), return back
+        // to preserve the checkout page state with all query parameters.
+        if ($request->boolean('redirect_back') || str_contains((string) url()->previous(), '/checkout')) {
+            return back()->with('status', 'profile-updated');
+        }
+
         return to_route('profile.edit')->with('success', 'Profile updated successfully.');
     }
 

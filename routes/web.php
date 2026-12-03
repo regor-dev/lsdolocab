@@ -110,15 +110,18 @@ Route::middleware(['auth'])->group(function () {
 
     Route::middleware(['auth'])->prefix('api/locations')->name('api.locations.')->group(function () {
         Route::get('/provinces', function () {
-            return app(PhilippineLocationService::class)->getProvinces();
+            return response(app(PhilippineLocationService::class)->getProvinces())
+                ->header('Cache-Control', 'public, max-age=86400');
         })->name('provinces');
 
         Route::get('/provinces/{code}/cities', function (string $code) {
-            return app(PhilippineLocationService::class)->getCitiesByProvince($code);
+            return response(app(PhilippineLocationService::class)->getCitiesByProvince($code))
+                ->header('Cache-Control', 'public, max-age=86400');
         })->name('cities');
 
         Route::get('/cities/{code}/barangays', function (string $code) {
-            return app(PhilippineLocationService::class)->getBarangaysByCity($code);
+            return response(app(PhilippineLocationService::class)->getBarangaysByCity($code))
+                ->header('Cache-Control', 'public, max-age=86400');
         })->name('barangays');
 
         Route::get('/geocode', function (Request $request) {
