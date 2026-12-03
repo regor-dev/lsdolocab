@@ -65,8 +65,8 @@ class AdminDashboardTest extends TestCase
         $staff = $this->dashboardUser('Staff');
 
         $this->actingAs($staff)
-            ->get('/dashboard')
-            ->assertRedirect('/stocks');
+    ->get('/dashboard')
+    ->assertRedirect('/staff/dashboard');
     }
 
     public function test_forbids_authenticated_users_that_have_no_role(): void

@@ -32,7 +32,7 @@ class DashboardTest extends TestCase
 
         $this->actingAs($user);
 
-        $this->get('/dashboard')->assertRedirect('/stocks');
+        $this->get('/dashboard')->assertRedirect('/staff/dashboard');
     }
 
     public function test_the_dashboard_displays_live_store_and_inventory_data(): void

@@ -45,8 +45,8 @@ class RoleAccessTest extends TestCase
             } else {
                 // Staff are redirected from the dashboard to the stocks page
                 $this->actingAs($user)
-                    ->get('/dashboard')
-                    ->assertRedirect('/stocks');
+    ->get('/dashboard')
+    ->assertRedirect('/staff/dashboard');
             }
 
             $this->get('/admin/orders')->assertForbidden();
@@ -81,7 +81,7 @@ class RoleAccessTest extends TestCase
                     ->component('auth/complete-profile'));
             } elseif ($roleName === 'Staff') {
                 // Staff are redirected from the dashboard to the stocks page
-                $this->get('/dashboard')->assertRedirect('/stocks');
+                $this->get('/dashboard')->assertRedirect('/staff/dashboard');;
             } else {
                 $this->get('/dashboard')->assertOk();
                 $this->get('/profile/complete')->assertRedirect('/dashboard');
@@ -129,6 +129,6 @@ class RoleAccessTest extends TestCase
         ])->assertRedirect('/stocks');
 
         // Once logged in, Staff are taken from the dashboard to the stocks page
-        $this->get('/dashboard')->assertRedirect('/stocks');
+$this->get('/dashboard')->assertRedirect('/staff/dashboard');
     }
 }
