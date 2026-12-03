@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { ChevronLeft, ChevronRight, Eye, Package, ShoppingCart } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 interface StorefrontProduct {
     id: number | string;
@@ -18,6 +18,7 @@ interface StorefrontProduct {
     image_url: string | null;
     img?: string | null;
     images: string[];
+    size_stocks?: Record<string, number> | null;
 }
 
 export interface ProductCardProps {
@@ -28,15 +29,16 @@ export interface ProductCardProps {
     onAddToCart: (product: StorefrontProduct) => void;
     onBuyNow: (product: StorefrontProduct) => void;
     onViewDetails?: (product: StorefrontProduct) => void;
+    onQuickView?: (product: StorefrontProduct) => void;
     buyingNow?: boolean;
 }
 
-function resolveImageUrl(image: string): string {
+function resolveImageUrl(image: string | null | undefined): string {
     if (!image) return '';
     if (image.startsWith('http://') || image.startsWith('https://')) return image;
     if (image.startsWith('images/')) return '/' + image;
     if (image.startsWith('products/')) return '/storage/' + image;
-    return '/' + image;
+    return image.startsWith('/') ? image : '/' + image;
 }
 
 function cleanText(value: string | null | undefined): string {
@@ -49,12 +51,19 @@ export default function ProductCard({
     onAddToCart,
     onBuyNow,
     onViewDetails,
+    onQuickView,
     buyingNow,
 }: ProductCardProps) {
     const [imageFailed, setImageFailed] = useState(false);
     const [activeImageIndex, setActiveImageIndex] = useState(0);
-    const imageSrc = product.image_url || product.image;
-    const images = (product.images ?? (product.img ? [product.img] : [])).filter(Boolean);
+
+    const images = useMemo(() => {
+        const fromArray = (product.images ?? []).filter(Boolean);
+        if (fromArray.length > 0) return fromArray;
+        const single = product.image_url || product.image || product.img;
+        return single ? [single] : [];
+    }, [product.images, product.image_url, product.image, product.img]);
+
     const hasMultipleImages = images.length > 1;
     const stock = product.available_stock ?? product.stock ?? 0;
     const isOutOfStock = stock <= 0;
@@ -64,120 +73,174 @@ export default function ProductCard({
     const cleanColor = cleanText(product.color);
     const cleanSize = cleanText(product.size);
 
-    const activeImage = hasMultipleImages ? images[activeImageIndex] : (imageSrc || '');
+    const activeImage = images[activeImageIndex] ?? images[0] ?? '';
     const resolvedActiveImage = activeImage ? resolveImageUrl(activeImage) : '';
 
+    useEffect(() => {
+        setActiveImageIndex(0);
+        setImageFailed(false);
+    }, [product.id]);
+
+    function handleOpenDetails() {
+        if (onViewDetails) {
+            onViewDetails(product);
+        } else if (onQuickView) {
+            onQuickView(product);
+        } else {
+            onAddToCart(product);
+        }
+    }
+
+    function handleNavClick(e: React.MouseEvent, direction: 'prev' | 'next') {
+        e.stopPropagation();
+        setActiveImageIndex((i) =>
+            direction === 'prev'
+                ? i === 0
+                    ? images.length - 1
+                    : i - 1
+                : i === images.length - 1
+                  ? 0
+                  : i + 1,
+        );
+    }
+
+    function handleDotClick(e: React.MouseEvent, index: number) {
+        e.stopPropagation();
+        setActiveImageIndex(index);
+    }
+
     return (
-        <article className={`bg-card group overflow-hidden rounded-2xl border transition duration-300 hover:-translate-y-1 hover:shadow-lg${isOutOfStock ? ' opacity-70' : ''}`}>
-            <div className={`bg-muted relative aspect-[4/3] overflow-hidden${isOutOfStock ? ' grayscale opacity-50' : ''}`}>
-                {hasMultipleImages ? (
+        <article
+            className={`group overflow-hidden rounded-2xl border border-white/10 bg-[#111113] transition duration-300 hover:-translate-y-1 hover:border-white/25 hover:shadow-xl${
+                isOutOfStock ? ' opacity-70' : ''
+            }`}
+        >
+            <div
+                className={`relative aspect-[4/3] overflow-hidden bg-[#F4F4F5] p-3${
+                    isOutOfStock ? ' opacity-50 grayscale' : ''
+                }`}
+            >
+                {resolvedActiveImage && !imageFailed ? (
+                    <img
+                        className="size-full cursor-pointer object-contain transition duration-500 group-hover:scale-105"
+                        src={resolvedActiveImage}
+                        alt={product.name}
+                        loading="lazy"
+                        onError={() => setImageFailed(true)}
+                        onClick={handleOpenDetails}
+                    />
+                ) : (
+                    <div
+                        className="flex size-full cursor-pointer items-center justify-center text-neutral-400"
+                        onClick={handleOpenDetails}
+                    >
+                        <Package className="size-16" strokeWidth={1.5} aria-hidden="true" />
+                    </div>
+                )}
+
+                {hasMultipleImages && (
                     <>
-                        <button
-                            type="button"
-                            onClick={() => setActiveImageIndex((i) => (i === 0 ? images.length - 1 : i - 1))}
-                            className="absolute left-3 top-1/2 -translate-y-1/2 z-10 p-2 bg-black/30 text-white rounded-full hover:bg-black/50 transition opacity-0 group-hover:opacity-100"
-                            aria-label="Previous image"
-                        >
-                            <ChevronLeft className="size-5" />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setActiveImageIndex((i) => (i === images.length - 1 ? 0 : i + 1))}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 z-10 p-2 bg-black/30 text-white rounded-full hover:bg-black/50 transition opacity-0 group-hover:opacity-100"
-                            aria-label="Next image"
-                        >
-                            <ChevronRight className="size-5" />
-                        </button>
-                        {resolvedActiveImage && !imageFailed ? (
-                            <img
-                                className="size-full object-cover transition duration-500 group-hover:scale-105"
-                                src={resolvedActiveImage}
-                                alt={product.name}
-                                loading="lazy"
-                                onError={() => setImageFailed(true)}
-                            />
-                        ) : (
-                            <div className="flex size-full items-center justify-center bg-neutral-900 text-neutral-400">
-                                <Package className="size-16" strokeWidth={1.5} aria-hidden="true" />
-                            </div>
-                        )}
-                        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex gap-1.5">
+                        <div className="absolute bottom-3 left-3 z-10 flex gap-1.5 rounded-full bg-black/60 px-2 py-1 backdrop-blur-sm">
                             {images.map((_, index) => (
                                 <button
                                     key={index}
                                     type="button"
-                                    onClick={() => setActiveImageIndex(index)}
-                                    className={`h-1.5 w-1.5 rounded-full transition ${
-                                        activeImageIndex === index ? 'bg-white' : 'bg-white/50 hover:bg-white/70'
+                                    onClick={(e) => handleDotClick(e, index)}
+                                    className={`h-1.5 rounded-full transition-all ${
+                                        activeImageIndex === index
+                                            ? 'w-3.5 bg-white'
+                                            : 'w-1.5 bg-white/50 hover:bg-white/80'
                                     }`}
                                     aria-label={`Image ${index + 1}`}
                                 />
                             ))}
                         </div>
-                    </>
-                ) : (
-                    imageSrc && !imageFailed ? (
-                        <img
-                            className="size-full object-cover transition duration-500 group-hover:scale-105"
-                            src={resolveImageUrl(imageSrc)}
-                            alt={product.name}
-                            loading="lazy"
-                            onError={() => setImageFailed(true)}
-                        />
-                    ) : (
-                        <div className="flex size-full items-center justify-center bg-neutral-900 text-neutral-400">
-                            <Package className="size-16" strokeWidth={1.5} aria-hidden="true" />
+
+                        <div className="absolute right-3 bottom-3 z-10 flex items-center gap-1.5 opacity-0 transition-opacity group-hover:opacity-100">
+                            <button
+                                type="button"
+                                onClick={(e) => handleNavClick(e, 'prev')}
+                                className="flex size-7 items-center justify-center rounded-full bg-white text-black shadow-md transition hover:bg-neutral-100"
+                                aria-label="Previous angle"
+                            >
+                                <ChevronLeft className="size-4" />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={(e) => handleNavClick(e, 'next')}
+                                className="flex size-7 items-center justify-center rounded-full bg-white text-black shadow-md transition hover:bg-neutral-100"
+                                aria-label="Next angle"
+                            >
+                                <ChevronRight className="size-4" />
+                            </button>
                         </div>
-                    )
+                    </>
                 )}
+
                 {isOutOfStock && (
-                    <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                        <span className="bg-black/80 border border-red-500/40 text-red-400 px-3.5 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider">
+                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <span className="rounded-full border border-red-500/40 bg-black/85 px-3.5 py-1.5 text-xs font-semibold tracking-wider text-red-400 uppercase">
                             Out of Stock
                         </span>
                     </span>
                 )}
+
                 {!isOutOfStock && (
-                    <span className={`bg-background/90 absolute top-3 left-3 rounded-full px-3 py-1 text-xs font-medium${isLowStock ? ' bg-amber-500/15 border-amber-500/40 text-amber-300' : ''}`}>
+                    <span
+                        className={`absolute top-3 left-3 rounded-full px-3 py-1 text-xs font-semibold shadow-sm ${
+                            isLowStock
+                                ? 'border border-amber-500/40 bg-black/85 text-amber-300'
+                                : 'bg-[#09090B]/90 text-white'
+                        }`}
+                    >
                         {isLowStock ? `Only ${stock} left` : `${stock} in stock`}
                     </span>
                 )}
             </div>
-            <div className="flex min-h-56 flex-col space-y-4 p-5">
+
+            <div className="flex min-h-56 flex-col space-y-4 p-5 text-white">
                 <div>
-                    <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                    <p className="text-[11px] font-bold tracking-[0.18em] text-neutral-400 uppercase">
                         {product.brand}
                     </p>
-                    <h3 className="mt-1 truncate text-lg font-semibold">{product.name}</h3>
-                    <p className="text-muted-foreground mt-1 text-sm">
+                    <h3 className="mt-1 truncate text-lg font-bold text-white">
+                        {product.name}
+                    </h3>
+                    <p className="mt-1 text-xs text-neutral-400">
                         {[cleanColor, cleanSize].filter(Boolean).join(' · ')}
                     </p>
                     {product.description && (
-                        <p className="text-muted-foreground line-clamp-2 min-h-10 text-sm">
+                        <p className="mt-2 line-clamp-2 min-h-10 text-xs leading-relaxed text-neutral-400">
                             {product.description}
                         </p>
                     )}
                 </div>
+
                 <div className="flex items-center justify-between">
-                    <span className="text-lg font-bold">₱{formattedPrice}</span>
+                    <span className="text-lg font-extrabold text-white tabular-nums">
+                        ₱{formattedPrice}
+                    </span>
                     {inCartQty > 0 && (
-                        <span className="text-muted-foreground text-xs">{inCartQty} in cart</span>
+                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-neutral-300">
+                            {inCartQty} in cart
+                        </span>
                     )}
                 </div>
-                <Button
+
+                <button
                     type="button"
-                    variant="link"
-                    className="h-auto justify-start p-0 text-sm"
-                    onClick={() => onViewDetails?.(product)}
+                    className="inline-flex items-center gap-1.5 text-left text-xs font-semibold text-neutral-300 transition hover:text-white"
+                    onClick={handleOpenDetails}
                 >
-                    <Eye className="size-4" />
-                    View product information
-                </Button>
+                    <Eye className="size-3.5" />
+                    <span>View product information</span>
+                </button>
+
                 <div className="mt-auto grid grid-cols-2 gap-2 pt-1">
                     {isOutOfStock ? (
                         <Button
                             type="button"
-                            className="col-span-full w-full cursor-not-allowed bg-white/5 text-white/40 border border-white/10"
+                            className="col-span-full w-full cursor-not-allowed border border-white/10 bg-white/5 text-white/40"
                             disabled
                         >
                             Out of Stock
@@ -187,16 +250,16 @@ export default function ProductCard({
                             <Button
                                 type="button"
                                 variant="outline"
-                                className="px-2"
+                                className="h-10 rounded-full border-white/15 bg-transparent px-3 text-xs font-bold text-white hover:bg-white/10"
                                 disabled={isOutOfStock}
                                 onClick={() => onAddToCart(product)}
                             >
-                                <ShoppingCart className="size-4" />
+                                <ShoppingCart className="mr-1.5 size-3.5" />
                                 Add to cart
                             </Button>
                             <Button
                                 type="button"
-                                className="px-2"
+                                className="h-10 rounded-full bg-white px-3 text-xs font-extrabold text-black hover:bg-neutral-200"
                                 disabled={isOutOfStock || buyingNow}
                                 onClick={(event) => {
                                     event.preventDefault();

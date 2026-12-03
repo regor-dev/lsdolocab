@@ -11,8 +11,6 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowDownRight,
     CheckCircle2,
-    ChevronLeft,
-    ChevronRight,
     History,
     Minus,
     Plus,
@@ -37,6 +35,7 @@ interface StoreProduct {
     price: number;
     available_stock: number;
     images: string[];
+    size_stocks?: Record<string, number> | null;
     variant: {
         color: string;
         size: string;
@@ -75,8 +74,20 @@ interface CheckoutForm {
 
 interface StorefrontProps {
     products: StoreProduct[];
-    billing: BillingInfo;
+    billing?: BillingInfo;
 }
+
+const DEFAULT_BILLING: BillingInfo = {
+    name: '',
+    phone: null,
+    address: null,
+    city: null,
+    postal_code: null,
+    country: 'Philippines',
+    payment_method: 'counter',
+    payment_reference: null,
+    configured: false,
+};
 
 const cartStorageKey = (userId: number | null): string =>
     userId ? `lsdolocab.customer-cart-${userId}` : 'lsdolocab.customer-cart';
@@ -137,9 +148,10 @@ export default function Storefront({ products, billing }: StorefrontProps) {
     const { auth, flash } = usePage<SharedData>().props;
     const user = auth?.user;
     const { url } = usePage();
+    const resolvedBilling = billing ?? DEFAULT_BILLING;
+
     const [cart, setCart] = useState<CartEntry[]>(() => readCart(user?.id ?? null));
     const [cartOpen, setCartOpen] = useState(false);
-    const [selectedProduct, setSelectedProduct] = useState<StoreProduct | null>(null);
     const [checkoutOpen, setCheckoutOpen] = useState(false);
     const [checkoutItems, setCheckoutItems] = useState<CartEntry[]>([]);
     const [buyNowProductId, setBuyNowProductId] = useState<number | null>(null);
@@ -150,17 +162,16 @@ export default function Storefront({ products, billing }: StorefrontProps) {
     const [checkoutErrors, setCheckoutErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
     const [sizePickerProduct, setSizePickerProduct] = useState<SizePickerProduct | null>(null);
-    const [sizePickerMode, setSizePickerMode] = useState<'cart' | 'buy'>('cart');
+    const [sizePickerMode, setSizePickerMode] = useState<'cart' | 'buy' | 'details'>('cart');
     const [sizePickerOpen, setSizePickerOpen] = useState(false);
-    const [modalActiveImage, setModalActiveImage] = useState(0);
     const [checkoutData, setCheckoutData] = useState<CheckoutForm>({
-        name: billing.name,
-        phone: billing.phone ?? '',
-        address: billing.address ?? '',
-        city: billing.city ?? '',
-        postal_code: billing.postal_code ?? '',
-        country: billing.country ?? 'Philippines',
-        payment_method: billing.payment_method === 'cod' ? 'cod' : 'counter',
+        name: resolvedBilling.name || user?.name || '',
+        phone: resolvedBilling.phone ?? '',
+        address: resolvedBilling.address ?? '',
+        city: resolvedBilling.city ?? '',
+        postal_code: resolvedBilling.postal_code ?? '',
+        country: resolvedBilling.country ?? 'Philippines',
+        payment_method: resolvedBilling.payment_method === 'cod' ? 'cod' : 'counter',
         payment_reference: '',
     });
 
@@ -174,7 +185,10 @@ export default function Storefront({ products, billing }: StorefrontProps) {
         [productList],
     );
     const spotlightProduct = useMemo(
-        () => productList.find((p) => p.available_stock > 0 && (p.image_url || p.image)) ?? productList[0] ?? null,
+        () =>
+            productList.find((p) => p.available_stock > 0 && (p.image_url || p.image)) ??
+            productList[0] ??
+            null,
         [productList],
     );
     const totalInStockPairs = useMemo(
@@ -192,7 +206,7 @@ export default function Storefront({ products, billing }: StorefrontProps) {
     );
     const cartCount = cartLines.reduce((total, entry) => total + entry.quantity, 0);
     const subtotal = cartLines.reduce(
-        (total, entry) => total + entry.product.variant.price * entry.quantity,
+        (total, entry) => total + (entry.product.variant?.price ?? entry.product.price) * entry.quantity,
         0,
     );
     const checkoutLines = useMemo(
@@ -204,7 +218,7 @@ export default function Storefront({ products, billing }: StorefrontProps) {
         [checkoutItems, productsById],
     );
     const checkoutSubtotal = checkoutLines.reduce(
-        (total, entry) => total + entry.product.variant.price * entry.quantity,
+        (total, entry) => total + (entry.product.variant?.price ?? entry.product.price) * entry.quantity,
         0,
     );
     const normalizedSearch = search.trim().toLowerCase();
@@ -213,25 +227,26 @@ export default function Storefront({ products, billing }: StorefrontProps) {
             productList
                 .filter((product) => selectedBrand === 'All' || product.brand === selectedBrand)
                 .filter((product) =>
-                    [product.name, product.brand, product.variant.color, product.variant.size].some(
-                        (value) => value.toLowerCase().includes(normalizedSearch),
-                    ),
+                    [
+                        product.name,
+                        product.brand,
+                        product.variant?.color ?? product.color,
+                        product.variant?.size ?? product.size,
+                    ].some((value) => (value ?? '').toLowerCase().includes(normalizedSearch)),
                 )
                 .sort((a, b) => {
+                    const priceA = a.variant?.price ?? a.price;
+                    const priceB = b.variant?.price ?? b.price;
                     if (sortOrder === 'price-low') {
-                        return a.variant.price - b.variant.price;
+                        return priceA - priceB;
                     }
                     if (sortOrder === 'price-high') {
-                        return b.variant.price - a.variant.price;
+                        return priceB - priceA;
                     }
                     return 0;
                 }),
         [productList, selectedBrand, normalizedSearch, sortOrder],
     );
-
-    useEffect(() => {
-        setModalActiveImage(0);
-    }, [selectedProduct]);
 
     useEffect(() => {
         try {
@@ -249,26 +264,6 @@ export default function Storefront({ products, billing }: StorefrontProps) {
             setCartOpen(true);
         }
     }, [url]);
-
-    function addToCart(product: StoreProduct) {
-        setCart((current) => {
-            const existing = current.find((entry) => entry.product_id === product.id);
-
-            if (existing) {
-                if (existing.quantity >= product.available_stock) {
-                    return current;
-                }
-
-                return current.map((entry) =>
-                    entry.product_id === product.id
-                        ? { ...entry, quantity: entry.quantity + 1 }
-                        : entry,
-                );
-            }
-
-            return [...current, { product_id: product.id, quantity: 1 }];
-        });
-    }
 
     function updateQuantity(productId: number, quantity: number) {
         const product = productsById.get(productId);
@@ -355,7 +350,7 @@ export default function Storefront({ products, billing }: StorefrontProps) {
         );
     }
 
-    function openSizePicker(product: SizePickerProduct, mode: 'cart' | 'buy') {
+    function openSizePicker(product: SizePickerProduct, mode: 'cart' | 'buy' | 'details') {
         setSizePickerProduct(product);
         setSizePickerMode(mode);
         setSizePickerOpen(true);
@@ -438,7 +433,7 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                             <div className="lg:col-span-5">
                                 <button
                                     type="button"
-                                    onClick={() => setSelectedProduct(spotlightProduct)}
+                                    onClick={() => openSizePicker(spotlightProduct, 'details')}
                                     className="group relative block w-full overflow-hidden rounded-2xl border border-white/10 bg-[#F4F4F5] text-left transition hover:border-white/30 focus:outline-none"
                                 >
                                     <div className="aspect-[16/11] w-full overflow-hidden p-4">
@@ -467,7 +462,9 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                                             </p>
                                         </div>
                                         <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-extrabold text-black tabular-nums">
-                                            {currency.format(spotlightProduct.variant.price)}
+                                            {currency.format(
+                                                spotlightProduct.variant?.price ?? spotlightProduct.price,
+                                            )}
                                         </span>
                                     </div>
                                 </button>
@@ -499,7 +496,9 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                         searchQuery={search}
                         onSearchChange={setSearch}
                         sortBy={sortOrder}
-                        onSortChange={(sort: string) => setSortOrder(sort as 'featured' | 'price-low' | 'price-high')}
+                        onSortChange={(sort: string) =>
+                            setSortOrder(sort as 'featured' | 'price-low' | 'price-high')
+                        }
                         totalStyles={productList.length}
                     />
 
@@ -520,6 +519,8 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                                         atStockLimit={atStockLimit}
                                         onAddToCart={(item) => openSizePicker(item, 'cart')}
                                         onBuyNow={(item) => openSizePicker(item, 'buy')}
+                                        onViewDetails={(item) => openSizePicker(item, 'details')}
+                                        onQuickView={(item) => openSizePicker(item, 'details')}
                                     />
                                 );
                             })}
@@ -554,164 +555,7 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                 </section>
             </main>
 
-            {/* Product Quick View Modal */}
-            <Dialog open={selectedProduct !== null} onOpenChange={(open) => !open && setSelectedProduct(null)}>
-                <DialogContent className="max-h-[90vh] overflow-y-auto border-white/10 bg-[#111113] text-white sm:max-w-3xl">
-                    {selectedProduct && (
-                        <div className="grid gap-6 pt-2 sm:grid-cols-2 sm:items-center">
-                            <div className="relative aspect-square overflow-hidden rounded-2xl bg-[#F4F4F5] p-4">
-                                {selectedProduct.images.length > 1 ? (
-                                    <>
-                                        {selectedProduct.images.map((img, index) => (
-                                            <img
-                                                key={index}
-                                                className={`absolute inset-0 size-full object-contain p-4 transition-opacity duration-300 ${
-                                                    index === modalActiveImage ? 'z-10 opacity-100' : 'z-0 opacity-0'
-                                                }`}
-                                                src={resolveImageUrl(img)}
-                                                alt={selectedProduct.name}
-                                            />
-                                        ))}
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setModalActiveImage((i) =>
-                                                    i === 0 ? selectedProduct.images.length - 1 : i - 1,
-                                                )
-                                            }
-                                            className="absolute top-1/2 left-3 z-20 -translate-y-1/2 rounded-full bg-black/70 p-2 text-white transition hover:bg-black"
-                                            aria-label="Previous image"
-                                        >
-                                            <ChevronLeft className="size-4" />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setModalActiveImage((i) =>
-                                                    i === selectedProduct.images.length - 1 ? 0 : i + 1,
-                                                )
-                                            }
-                                            className="absolute top-1/2 right-3 z-20 -translate-y-1/2 rounded-full bg-black/70 p-2 text-white transition hover:bg-black"
-                                            aria-label="Next image"
-                                        >
-                                            <ChevronRight className="size-4" />
-                                        </button>
-                                        <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 gap-1.5 rounded-full bg-black/60 px-2.5 py-1.5 backdrop-blur-sm">
-                                            {selectedProduct.images.map((_, index) => (
-                                                <button
-                                                    key={index}
-                                                    type="button"
-                                                    onClick={() => setModalActiveImage(index)}
-                                                    className={`h-1.5 rounded-full transition-all ${
-                                                        modalActiveImage === index
-                                                            ? 'w-4 bg-white'
-                                                            : 'w-1.5 bg-white/50 hover:bg-white/80'
-                                                    }`}
-                                                    aria-label={`Image ${index + 1}`}
-                                                />
-                                            ))}
-                                        </div>
-                                    </>
-                                ) : selectedProduct.image_url || selectedProduct.image ? (
-                                    <img
-                                        className="size-full object-contain"
-                                        src={resolveImageUrl(
-                                            selectedProduct.image_url ?? selectedProduct.image,
-                                        )}
-                                        alt={selectedProduct.name}
-                                    />
-                                ) : (
-                                    <div className="flex size-full items-center justify-center">
-                                        <ShoppingBag className="size-20 text-neutral-400" strokeWidth={1} />
-                                    </div>
-                                )}
-                            </div>
-
-                            <div>
-                                <DialogHeader>
-                                    <p className="text-[11px] font-bold tracking-[0.2em] text-neutral-400 uppercase">
-                                        {selectedProduct.brand}
-                                    </p>
-                                    <DialogTitle className="text-left text-2xl font-extrabold text-white">
-                                        {selectedProduct.name}
-                                    </DialogTitle>
-                                    <DialogDescription className="text-left text-neutral-400">
-                                        {selectedProduct.description ||
-                                            'A versatile silhouette from the LS Dolocab footwear collection.'}
-                                    </DialogDescription>
-                                </DialogHeader>
-
-                                <dl className="mt-5 grid grid-cols-2 gap-2.5 text-sm">
-                                    <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
-                                        <dt className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
-                                            Colorway
-                                        </dt>
-                                        <dd className="mt-1 font-semibold text-white">
-                                            {selectedProduct.variant.color}
-                                        </dd>
-                                    </div>
-                                    <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
-                                        <dt className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
-                                            Size
-                                        </dt>
-                                        <dd className="mt-1 font-semibold text-white">
-                                            {selectedProduct.variant.size}
-                                        </dd>
-                                    </div>
-                                    <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
-                                        <dt className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
-                                            Availability
-                                        </dt>
-                                        <dd className="mt-1 font-semibold text-white">
-                                            {selectedProduct.available_stock > 0
-                                                ? `${selectedProduct.available_stock} in stock`
-                                                : 'Sold out'}
-                                        </dd>
-                                    </div>
-                                    <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
-                                        <dt className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
-                                            Price
-                                        </dt>
-                                        <dd className="mt-1 font-extrabold text-white tabular-nums">
-                                            {currency.format(selectedProduct.variant.price)}
-                                        </dd>
-                                    </div>
-                                </dl>
-
-                                <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        className="h-11 rounded-full border-white/20 bg-transparent text-xs font-bold tracking-wider text-white uppercase hover:bg-white/10"
-                                        disabled={selectedProduct.available_stock === 0 || processing}
-                                        onClick={() => {
-                                            const product = selectedProduct;
-                                            setSelectedProduct(null);
-                                            addToCart(product);
-                                        }}
-                                    >
-                                        <ShoppingCart className="mr-1.5 size-4" />
-                                        Add to cart
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        className="h-11 rounded-full bg-white text-xs font-extrabold tracking-wider text-black uppercase hover:bg-neutral-200"
-                                        disabled={selectedProduct.available_stock === 0 || processing}
-                                        onClick={() => {
-                                            const product = selectedProduct;
-                                            setSelectedProduct(null);
-                                            beginCheckout([{ product_id: product.id, quantity: 1 }], product.id);
-                                        }}
-                                    >
-                                        Buy now
-                                    </Button>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                </DialogContent>
-            </Dialog>
-
+            {/* Unified Product Gallery, Details & Size Picker Modal */}
             {sizePickerProduct && (
                 <SizePickerModal
                     product={sizePickerProduct}
@@ -735,7 +579,10 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                     </SheetHeader>
 
                     {checkoutError && (
-                        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300" role="alert">
+                        <p
+                            className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300"
+                            role="alert"
+                        >
                             {checkoutError}
                         </p>
                     )}
@@ -761,10 +608,11 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                                         <div className="min-w-0 flex-1">
                                             <h3 className="truncate text-sm font-bold text-white">{product.name}</h3>
                                             <p className="mt-1 text-xs text-neutral-400">
-                                                {product.variant.color} · {product.variant.size}
+                                                {product.variant?.color ?? product.color} ·{' '}
+                                                {product.variant?.size ?? product.size}
                                             </p>
                                             <p className="mt-1.5 text-sm font-bold text-white tabular-nums">
-                                                {currency.format(product.variant.price)}
+                                                {currency.format(product.variant?.price ?? product.price)}
                                             </p>
                                             <div className="mt-2.5 flex items-center gap-2">
                                                 <Button
@@ -873,13 +721,19 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                         }}
                     >
                         {checkoutError && (
-                            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300" role="alert">
+                            <p
+                                className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300"
+                                role="alert"
+                            >
                                 {checkoutError}
                             </p>
                         )}
 
                         <section aria-labelledby="billing-heading">
-                            <h3 id="billing-heading" className="mb-3 text-xs font-bold tracking-[0.18em] text-neutral-400 uppercase">
+                            <h3
+                                id="billing-heading"
+                                className="mb-3 text-xs font-bold tracking-[0.18em] text-neutral-400 uppercase"
+                            >
                                 Delivery &amp; Billing Details
                             </h3>
                             <div className="grid gap-3.5 sm:grid-cols-2">
@@ -963,7 +817,10 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                         </section>
 
                         <section aria-labelledby="payment-heading" className="space-y-3">
-                            <h3 id="payment-heading" className="text-xs font-bold tracking-[0.18em] text-neutral-400 uppercase">
+                            <h3
+                                id="payment-heading"
+                                className="text-xs font-bold tracking-[0.18em] text-neutral-400 uppercase"
+                            >
                                 Payment Method
                             </h3>
                             <div className="grid gap-3 sm:grid-cols-2">
@@ -1018,8 +875,14 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                             {fieldError('payment_method')}
                         </section>
 
-                        <section aria-labelledby="checkout-summary-heading" className="space-y-3 border-t border-white/10 pt-4">
-                            <h3 id="checkout-summary-heading" className="text-xs font-bold tracking-[0.18em] text-neutral-400 uppercase">
+                        <section
+                            aria-labelledby="checkout-summary-heading"
+                            className="space-y-3 border-t border-white/10 pt-4"
+                        >
+                            <h3
+                                id="checkout-summary-heading"
+                                className="text-xs font-bold tracking-[0.18em] text-neutral-400 uppercase"
+                            >
                                 Order Summary
                             </h3>
                             <div className="max-h-36 space-y-2 overflow-y-auto">
@@ -1029,7 +892,7 @@ export default function Storefront({ products, billing }: StorefrontProps) {
                                             {product.name} <span className="text-neutral-500">× {quantity}</span>
                                         </span>
                                         <span className="shrink-0 font-semibold text-white tabular-nums">
-                                            {currency.format(product.variant.price * quantity)}
+                                            {currency.format((product.variant?.price ?? product.price) * quantity)}
                                         </span>
                                     </div>
                                 ))}

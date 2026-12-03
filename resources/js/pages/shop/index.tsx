@@ -1,6 +1,5 @@
 import SizePickerModal, { type SizePickerProduct } from '@/components/storefront/SizePickerModal';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import AppLayout from '@/layouts/app-layout';
 import { type SharedData } from '@/types';
@@ -13,6 +12,8 @@ interface StoreProduct {
     name: string;
     description: string | null;
     image: string | null;
+    image_url?: string | null;
+    images?: string[];
     brand: string;
     variant: {
         color: string;
@@ -34,7 +35,8 @@ interface ShopProps {
     products: StoreProduct[];
 }
 
-const cartStorageKey = (userId: number | null): string => (userId ? `lsdolocab.customer-cart-${userId}` : 'lsdolocab.customer-cart');
+const cartStorageKey = (userId: number | null): string =>
+    userId ? `lsdolocab.customer-cart-${userId}` : 'lsdolocab.customer-cart';
 const currency = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
 /**
@@ -120,6 +122,27 @@ function persistCart(userId: number | null, nextCart: CartEntry[]): void {
     window.dispatchEvent(new Event('storefront-cart-updated'));
 }
 
+function toSizePickerProduct(product: StoreProduct): SizePickerProduct {
+    const images = (product.images ?? []).filter(Boolean);
+    const primaryImage = product.image_url ?? product.image;
+
+    return {
+        id: product.id,
+        name: product.name,
+        brand: product.brand,
+        color: product.variant.color,
+        description: product.description,
+        price: product.variant.price,
+        image: primaryImage,
+        image_url: primaryImage,
+        images: images.length > 0 ? images : primaryImage ? [primaryImage] : [],
+        size: product.variant.size,
+        stock: product.available_stock,
+        available_stock: product.available_stock,
+        size_stocks: normalizeSizeStocks(product.size_stocks ?? null),
+    };
+}
+
 export default function Shop({ products }: ShopProps) {
     const { auth, flash } = usePage<SharedData>().props;
     const user = auth?.user;
@@ -127,48 +150,16 @@ export default function Shop({ products }: ShopProps) {
     const [cart, setCart] = useState<CartEntry[]>(() => readCart(user?.id ?? null));
     const [cartOpen, setCartOpen] = useState(false);
     const prevCartLength = useRef(cart.length);
-    const [selectedProduct, setSelectedProduct] = useState<StoreProduct | null>(null);
-    const [selectedSize, setSelectedSize] = useState<string>('');
     const [search, setSearch] = useState('');
     const [selectedBrand, setSelectedBrand] = useState('All');
     const [sortOrder, setSortOrder] = useState<'featured' | 'price-low' | 'price-high'>('featured');
     const [sizePickerOpen, setSizePickerOpen] = useState(false);
-    const [sizePickerMode, setSizePickerMode] = useState<'cart' | 'buy'>('cart');
+    const [sizePickerMode, setSizePickerMode] = useState<'cart' | 'buy' | 'details'>('cart');
     const [sizePickerProduct, setSizePickerProduct] = useState<SizePickerProduct | null>(null);
 
     const productsById = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
     const brands = useMemo(() => [...new Set(products.map((product) => product.brand))].sort(), [products]);
     const spotlightProduct = products.find((product) => product.available_stock > 0) ?? products[0];
-
-    const sizeOptions = useMemo(() => {
-        if (!selectedProduct) {
-            return [];
-        }
-        const stocks = normalizeSizeStocks(selectedProduct.size_stocks ?? null);
-        if (Object.keys(stocks).length === 0) {
-            const fallbackSize = normalizeSize(selectedProduct.variant.size);
-            return fallbackSize
-                ? [{ size: fallbackSize, stock: selectedProduct.available_stock }]
-                : [];
-        }
-        return Object.entries(stocks).map(([size, stock]) => ({ size, stock }));
-    }, [selectedProduct]);
-
-    useEffect(() => {
-        if (selectedProduct) {
-            const stocks = normalizeSizeStocks(selectedProduct.size_stocks ?? null);
-            const firstFromMap = Object.entries(stocks).find(([, stock]) => stock > 0)?.[0];
-            if (firstFromMap) {
-                setSelectedSize(firstFromMap);
-            } else if (selectedProduct.available_stock > 0) {
-                setSelectedSize(normalizeSize(selectedProduct.variant.size));
-            } else {
-                setSelectedSize('');
-            }
-        } else {
-            setSelectedSize('');
-        }
-    }, [selectedProduct]);
 
     const catalogProductIds = useMemo(() => new Set(productsById.keys()), [productsById]);
     const cartLines = useMemo(
@@ -270,34 +261,6 @@ export default function Shop({ products }: ShopProps) {
         prevCartLength.current = cart.length;
     }, [cart]);
 
-    function addToCart(entry: { product_id: number; size: string }) {
-        const product = productsById.get(entry.product_id);
-
-        if (!product) {
-            return;
-        }
-
-        setCart((current) => {
-            const existing = current.find(
-                (e) => e.product_id === entry.product_id && e.size === entry.size,
-            );
-
-            if (existing) {
-                if (existing.quantity >= product.available_stock) {
-                    return current;
-                }
-
-                return current.map((e) =>
-                    e.product_id === entry.product_id && e.size === entry.size
-                        ? { ...e, quantity: existing.quantity + 1 }
-                        : e,
-                );
-            }
-
-            return [...current, { product_id: entry.product_id, quantity: 1, size: entry.size }];
-        });
-    }
-
     function updateQuantity(productId: number, quantity: number) {
         const product = productsById.get(productId);
 
@@ -311,12 +274,19 @@ export default function Shop({ products }: ShopProps) {
         }
 
         setCart((current) =>
-            current.map((entry) => (entry.product_id === productId ? { ...entry, quantity: Math.min(quantity, product.available_stock) } : entry)),
+            current.map((entry) =>
+                entry.product_id === productId
+                    ? { ...entry, quantity: Math.min(quantity, product.available_stock) }
+                    : entry,
+            ),
         );
     }
 
-    const selectedOptionStock =
-        sizeOptions.find((option) => option.size === selectedSize)?.stock ?? 0;
+    function openProductModal(product: StoreProduct, mode: 'cart' | 'buy' | 'details'): void {
+        setSizePickerMode(mode);
+        setSizePickerProduct(toSizePickerProduct(product));
+        setSizePickerOpen(true);
+    }
 
     return (
         <AppLayout>
@@ -380,7 +350,8 @@ export default function Shop({ products }: ShopProps) {
                                 <img
                                     src={spotlightProduct.image}
                                     alt={spotlightProduct.name}
-                                    className="relative aspect-square w-[72%] rotate-3 rounded-[2rem] border border-white/10 object-cover shadow-2xl shadow-black/50"
+                                    onClick={() => spotlightProduct && openProductModal(spotlightProduct, 'details')}
+                                    className="relative aspect-square w-[72%] rotate-3 cursor-pointer rounded-[2rem] border border-white/10 object-cover shadow-2xl shadow-black/50 transition hover:scale-[1.02]"
                                 />
                             ) : (
                                 <div className="relative flex aspect-square w-[72%] rotate-3 items-center justify-center rounded-[2rem] border border-white/10 bg-white/5 shadow-2xl shadow-black/50">
@@ -462,7 +433,10 @@ export default function Shop({ products }: ShopProps) {
                                         key={product.id}
                                         className="bg-card group overflow-hidden rounded-2xl border transition duration-300 hover:-translate-y-1 hover:shadow-lg"
                                     >
-                                        <div className="bg-muted relative aspect-[4/3] overflow-hidden">
+                                        <div
+                                            onClick={() => openProductModal(product, 'details')}
+                                            className="bg-muted relative aspect-[4/3] cursor-pointer overflow-hidden"
+                                        >
                                             {product.image ? (
                                                 <img
                                                     className="size-full object-cover transition duration-500 group-hover:scale-105"
@@ -498,7 +472,7 @@ export default function Shop({ products }: ShopProps) {
                                                 type="button"
                                                 variant="link"
                                                 className="h-auto justify-start p-0 text-sm"
-                                                onClick={() => setSelectedProduct(product)}
+                                                onClick={() => openProductModal(product, 'details')}
                                             >
                                                 <Eye className="size-4" />
                                                 View product information
@@ -509,22 +483,7 @@ export default function Shop({ products }: ShopProps) {
                                                     variant="outline"
                                                     className="px-2"
                                                     disabled={unavailable || atStockLimit}
-                                                    onClick={() => {
-                                                        setSizePickerMode('cart');
-                                                        setSizePickerProduct({
-                                                            id: product.id,
-                                                            name: product.name,
-                                                            brand: product.brand,
-                                                            price: product.variant.price,
-                                                            image: product.image,
-                                                            image_url: product.image,
-                                                            size: product.variant.size,
-                                                            stock: product.available_stock,
-                                                            available_stock: product.available_stock,
-                                                            size_stocks: normalizeSizeStocks(product.size_stocks ?? null),
-                                                        });
-                                                        setSizePickerOpen(true);
-                                                    }}
+                                                    onClick={() => openProductModal(product, 'cart')}
                                                 >
                                                     <ShoppingCart className="size-4" />
                                                     Add to cart
@@ -533,22 +492,7 @@ export default function Shop({ products }: ShopProps) {
                                                     type="button"
                                                     className="px-2"
                                                     disabled={unavailable}
-                                                    onClick={() => {
-                                                        setSizePickerMode('buy');
-                                                        setSizePickerProduct({
-                                                            id: product.id,
-                                                            name: product.name,
-                                                            brand: product.brand,
-                                                            price: product.variant.price,
-                                                            image: product.image,
-                                                            image_url: product.image,
-                                                            size: product.variant.size,
-                                                            stock: product.available_stock,
-                                                            available_stock: product.available_stock,
-                                                            size_stocks: normalizeSizeStocks(product.size_stocks ?? null),
-                                                        });
-                                                        setSizePickerOpen(true);
-                                                    }}
+                                                    onClick={() => openProductModal(product, 'buy')}
                                                 >
                                                     Buy now
                                                 </Button>
@@ -569,125 +513,6 @@ export default function Shop({ products }: ShopProps) {
                     )}
                 </section>
             </main>
-
-            <Dialog
-                open={selectedProduct !== null}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setSelectedProduct(null);
-                        setSelectedSize('');
-                    }
-                }}
-            >
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-                    {selectedProduct && (
-                        <>
-                            <DialogHeader>
-                                <DialogTitle>{selectedProduct.name}</DialogTitle>
-                                <DialogDescription>
-                                    {selectedProduct.brand} · {selectedProduct.variant.color}
-                                </DialogDescription>
-                            </DialogHeader>
-
-                            <div className="space-y-4">
-                                <div className="bg-muted aspect-[16/10] overflow-hidden rounded-xl border">
-                                    {selectedProduct.image ? (
-                                        <img
-                                            src={selectedProduct.image}
-                                            alt={selectedProduct.name}
-                                            className="size-full object-cover"
-                                        />
-                                    ) : (
-                                        <div className="flex size-full items-center justify-center">
-                                            <ShoppingBag className="text-muted-foreground size-12" />
-                                        </div>
-                                    )}
-                                </div>
-
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xl font-bold">
-                                        {currency.format(selectedProduct.variant.price)}
-                                    </span>
-                                    <span className="text-muted-foreground text-sm">
-                                        {selectedOptionStock > 0
-                                            ? `${selectedOptionStock} pairs left`
-                                            : 'Out of stock'}
-                                    </span>
-                                </div>
-
-                                {selectedProduct.description && (
-                                    <p className="text-muted-foreground text-sm leading-relaxed">
-                                        {selectedProduct.description}
-                                    </p>
-                                )}
-
-                                <div className="space-y-2">
-                                    <p className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-                                        Available Sizes (US)
-                                    </p>
-                                    <div className="flex flex-wrap gap-2">
-                                        {sizeOptions.map((option) => (
-                                            <Button
-                                                key={option.size}
-                                                type="button"
-                                                size="sm"
-                                                variant={selectedSize === option.size ? 'default' : 'outline'}
-                                                disabled={option.stock < 1}
-                                                onClick={() => setSelectedSize(option.size)}
-                                            >
-                                                US {option.size} ({option.stock})
-                                            </Button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-2 pt-2">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        disabled={selectedOptionStock < 1 || !selectedSize}
-                                        onClick={() => {
-                                            addToCart({
-                                                product_id: selectedProduct.id,
-                                                size: selectedSize,
-                                            });
-                                            setSelectedProduct(null);
-                                        }}
-                                    >
-                                        <ShoppingCart className="size-4" />
-                                        Add to cart
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        disabled={selectedOptionStock < 1 || !selectedSize}
-                                        onClick={() => {
-                                            const productToBuy = selectedProduct;
-                                            const sizeToBuy = selectedSize;
-                                            setSelectedProduct(null);
-                                            setSizePickerMode('buy');
-                                            setSizePickerProduct({
-                                                id: productToBuy.id,
-                                                name: productToBuy.name,
-                                                brand: productToBuy.brand,
-                                                price: productToBuy.variant.price,
-                                                image: productToBuy.image,
-                                                image_url: productToBuy.image,
-                                                size: sizeToBuy || productToBuy.variant.size,
-                                                stock: selectedOptionStock,
-                                                available_stock: productToBuy.available_stock,
-                                                size_stocks: normalizeSizeStocks(productToBuy.size_stocks ?? null),
-                                            });
-                                            setSizePickerOpen(true);
-                                        }}
-                                    >
-                                        Buy now
-                                    </Button>
-                                </div>
-                            </div>
-                        </>
-                    )}
-                </DialogContent>
-            </Dialog>
 
             <Sheet open={cartOpen} onOpenChange={setCartOpen}>
                 <SheetContent className="flex w-full flex-col sm:max-w-md">
@@ -772,7 +597,10 @@ export default function Shop({ products }: ShopProps) {
                     product={sizePickerProduct}
                     open={sizePickerOpen}
                     mode={sizePickerMode}
-                    onClose={() => setSizePickerOpen(false)}
+                    onClose={() => {
+                        setSizePickerOpen(false);
+                        setSizePickerProduct(null);
+                    }}
                 />
             )}
         </AppLayout>
