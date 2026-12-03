@@ -9,6 +9,7 @@ use App\Models\ProductVariant;
 use App\Models\SizeCategory;
 use App\Models\Stock;
 use App\Models\Role;
+use App\Services\ImageService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -103,8 +104,8 @@ class ProductionCatalogSeeder extends Seeder
             $sizeStocks = $this->normalizeSizeStocks($shoe['size_stocks']);
             $totalStock = array_sum($sizeStocks);
 
-            $slug = Str::slug($shoe['name']);
-            $imagePath = "images/products/{$slug}.avif";
+            $imageService = app(ImageService::class);
+            $imagePath = $imageService->placeholderAvif($shoe['name']);
 
             $variant = ProductVariant::updateOrCreate(
                 ['sku' => $shoe['sku']],
