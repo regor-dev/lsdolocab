@@ -14,10 +14,17 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import { SearchableSelect } from '@/components/searchable-select';
 import { AsyncSearchableSelect } from '@/components/async-searchable-select';
-import { Package, Plus, Search, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import type { SharedData } from '@/types';
 
 interface Brand {
@@ -65,6 +72,27 @@ interface ProductIndexProps {
     auth?: SharedData['auth'];
 }
 
+function formatDate(isoString?: string | null): string {
+    if (!isoString) return '—';
+    const date = new Date(isoString);
+    if (isNaN(date.getTime())) return '—';
+    return date.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+    });
+}
+
+function formatCurrency(value?: number | string | null): string {
+    if (value === null || value === undefined || value === '') return '—';
+    const num = Number(value);
+    if (isNaN(num)) return '—';
+    return `₱${num.toLocaleString('en-PH', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+}
+
 export default function ProductIndex({
     products,
     filters,
@@ -94,8 +122,6 @@ export default function ProductIndex({
         product_var_id: '',
         description: '',
     });
-    
-
 
     useEffect(() => {
         if (isInitialMount.current) {
@@ -128,10 +154,6 @@ export default function ProductIndex({
         ...brands.map((b) => ({ value: String(b.id), label: b.brand_name })),
     ];
 
-    function openViewProduct(product: Product) {
-        setViewingProduct(product);
-    }
-
     function openEditProduct(product: Product) {
         editProductForm.clearErrors();
         setEditingProduct(product);
@@ -159,29 +181,24 @@ export default function ProductIndex({
     }
 
     return (
-        <AppLayout
-            breadcrumbs={[
-                { title: 'Dashboard', href: '/dashboard' },
-                { title: 'Products', href: '/admin/product' },
-            ]}
-        >
+        <AppLayout>
             <Head title="Products" />
 
             <div className="space-y-6 p-6">
-                {/* OUTER HEADER — eyebrow + title */}
+                {/* Consistent Page Header */}
                 <div>
-                    <p className="text-[11px] font-semibold tracking-widest text-muted-foreground uppercase">
-                        Products
-                    </p>
-                    <h1 className="mt-0.5 text-2xl font-bold tracking-tight">
+                    <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
                         Product Management
+                    </p>
+                    <h1 className="mt-1 text-2xl font-bold tracking-tight">
+                        Products
                     </h1>
                     <p className="text-sm text-muted-foreground">
                         View, filter, add, and manage all inventory products.
                     </p>
                 </div>
 
-                {/* BORDERED INNER CARD */}
+                {/* CARD — Product Management */}
                 <section className="rounded-xl border border-border/60 bg-card p-6 shadow-sm">
                     <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
                         <div>
@@ -196,9 +213,8 @@ export default function ProductIndex({
                             </p>
                         </div>
 
-                        {/* right-aligned search + Create button */}
-                        <div className="flex items-center gap-3">
-                            <div className="relative w-full sm:w-80">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative w-64 sm:w-72">
                                 <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-4 w-4" />
                                 <Input
                                     type="text"
@@ -209,6 +225,7 @@ export default function ProductIndex({
                                 />
                                 {search && (
                                     <button
+                                        type="button"
                                         onClick={() => setSearch('')}
                                         className="text-muted-foreground hover:text-foreground absolute top-2.5 right-2.5"
                                     >
@@ -216,13 +233,16 @@ export default function ProductIndex({
                                     </button>
                                 )}
                             </div>
-                            <Button onClick={() => router.get('/admin/product/create')}>
-                                <Plus className="h-4 w-4" /> Create Product
-                            </Button>
+                            {isAdmin && (
+                                <Button onClick={() => router.get('/admin/product/create')}>
+                                    <Plus className="mr-1.5 h-4 w-4" />
+                                    Create Product
+                                </Button>
+                            )}
                         </div>
                     </div>
 
-                    {/* segmented filter pills with counts */}
+                    {/* Segmented brand filter pills */}
                     <div className="mb-4 flex flex-wrap items-center gap-2">
                         {filterOptions.map((tab) => (
                             <Button
@@ -238,101 +258,91 @@ export default function ProductIndex({
                         ))}
                     </div>
 
-                    {/* minimal table */}
-                    <div className="w-full overflow-hidden rounded-md border">
-                        <Table className="w-full">
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead className="w-[35%]">Product Name</TableHead>
-                                    <TableHead className="w-[20%]">Brand</TableHead>
-                                    <TableHead className="w-[25%]">Variant SKU</TableHead>
-                                    <TableHead className="w-[20%] text-right">Actions</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {productList.length > 0 ? (
-                                    productList.map((p) => (
-                                        <TableRow key={p.id}>
-                                            <TableCell className="font-medium">
-                                                <div className="flex items-center gap-3">
-                                                    {p.image_url ? (
-                                                        <img
-                                                            src={p.image_url}
-                                                            alt={p.name}
-                                                            loading="lazy"
-                                                            className="h-10 w-10 rounded object-cover"
-                                                        />
-                                                    ) : (
-                                                        <Package className="text-muted-foreground h-4 w-4" />
-                                                    )}
-                                                    {p.name}
-                                                </div>
-                                            </TableCell>
-
-                                            <TableCell>
-                                                {p.brand?.brand_name ? (
-                                                    <Badge variant="outline" className="font-normal">
-                                                        {p.brand.brand_name}
-                                                    </Badge>
-                                                ) : (
-                                                    <Badge variant="secondary" className="text-muted-foreground font-normal">
-                                                        No Brand
-                                                    </Badge>
+                    {/* Clean 3-column table matching Brands & Stocks */}
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Product Name</TableHead>
+                                <TableHead>Brand</TableHead>
+                                <TableHead className="text-right">Actions</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {productList.length > 0 ? (
+                                productList.map((p) => (
+                                    <TableRow key={p.id}>
+                                        <TableCell className="font-medium">
+                                            <div className="flex items-center gap-3">
+                                                {p.image_url && (
+                                                    <img
+                                                        src={p.image_url}
+                                                        alt={p.name}
+                                                        loading="lazy"
+                                                        className="h-10 w-10 rounded object-contain"
+                                                    />
                                                 )}
-                                            </TableCell>
+                                                <span>{p.name}</span>
+                                            </div>
+                                        </TableCell>
 
-                                            <TableCell className="text-muted-foreground text-sm">
-                                                {p.variant?.sku
-                                                    ? `${p.variant.sku} (${
-                                                          p.variant.color || 'Standard'
-                                                      })`
-                                                    : 'No Variant'}
-                                            </TableCell>
+                                        <TableCell>
+                                            {p.brand?.brand_name ? (
+                                                <Badge variant="outline" className="font-normal">
+                                                    {p.brand.brand_name}
+                                                </Badge>
+                                            ) : (
+                                                <span className="text-sm text-muted-foreground">
+                                                    —
+                                                </span>
+                                            )}
+                                        </TableCell>
 
-                                            <TableCell className="text-right">
-                                                <div className="flex justify-end gap-2 text-xs font-medium">
+                                        <TableCell className="text-right">
+                                            <div className="flex justify-end gap-3 text-xs font-medium">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setViewingProduct(p)}
+                                                    className="text-foreground hover:underline"
+                                                >
+                                                    View
+                                                </button>
+                                                {isAdmin && (
                                                     <button
                                                         type="button"
-                                                        onClick={() => openViewProduct(p)}
+                                                        onClick={() => openEditProduct(p)}
                                                         className="text-foreground hover:underline"
                                                     >
-                                                        View
+                                                        Edit
                                                     </button>
-                                                    {isAdmin && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openEditProduct(p)}
-                                                            className="text-foreground hover:underline"
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                    )}
-                                                    {isAdmin && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setDeletingProduct(p)}
-                                                            className="text-destructive hover:underline"
-                                                        >
-                                                            Delete
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))
-                                ) : (
-                                    <TableRow>
-                                        <TableCell colSpan={4} className="text-muted-foreground h-24 text-center">
-                                            No products found matching criteria.
+                                                )}
+                                                {isAdmin && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setDeletingProduct(p)}
+                                                        className="text-destructive hover:underline"
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                )}
+                                            </div>
                                         </TableCell>
                                     </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
+                                ))
+                            ) : (
+                                <TableRow>
+                                    <TableCell
+                                        colSpan={3}
+                                        className="py-6 text-center text-sm text-muted-foreground"
+                                    >
+                                        No products found matching criteria.
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                        </TableBody>
+                    </Table>
 
                     {products.links && products.links.length > 3 && (
-                        <div className="flex items-center justify-between pt-2">
+                        <div className="mt-4 flex items-center justify-between pt-2">
                             <span className="text-muted-foreground text-sm">
                                 Page {products.current_page} of {products.last_page}
                             </span>
@@ -366,68 +376,90 @@ export default function ProductIndex({
             >
                 <DialogContent className="max-w-2xl">
                     <DialogHeader>
-                        <DialogTitle>Product #{viewingProduct?.id}</DialogTitle>
+                        <DialogTitle>{viewingProduct?.name}</DialogTitle>
                         <DialogDescription>
-                            Product details, variant, brand, and description.
+                            Product details, variant specifications, and description.
                         </DialogDescription>
                     </DialogHeader>
                     {viewingProduct && (
                         <div className="space-y-4 rounded-lg border border-border/60 bg-muted/30 p-4 text-sm">
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <Label className="text-xs text-muted-foreground">
-                                        Product Name
-                                    </Label>
-                                    <p className="font-medium">{viewingProduct.name}</p>
-                                </div>
-                                <div>
-                                    <Label className="text-xs text-muted-foreground">Brand</Label>
-                                    <p className="font-medium">
-                                        {viewingProduct.brand?.brand_name ?? 'Unassigned'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <Label className="text-xs text-muted-foreground">Variant SKU</Label>
-                                    <p className="font-mono font-medium">
-                                        {viewingProduct.variant?.sku ?? 'N/A'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <Label className="text-xs text-muted-foreground">Color</Label>
-                                    <p className="font-medium">
-                                        {viewingProduct.variant?.color ?? 'N/A'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <Label className="text-xs text-muted-foreground">Price</Label>
-                                    <p className="font-medium">
-                                        {viewingProduct.variant?.price
-                                            ? `$${Number(viewingProduct.variant.price).toFixed(2)}`
-                                            : 'N/A'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <Label className="text-xs text-muted-foreground">Created</Label>
-                                    <p className="font-medium">
-                                        {viewingProduct.created_at
-                                            ? new Date(viewingProduct.created_at).toLocaleDateString()
-                                            : '—'}
-                                    </p>
+                            <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+                                {viewingProduct.image_url && (
+                                    <div className="shrink-0 overflow-hidden rounded-lg border border-border/60 bg-[#eef1f3]">
+                                        <img
+                                            src={viewingProduct.image_url}
+                                            alt={viewingProduct.name}
+                                            className="h-44 w-44 object-cover"
+                                        />
+                                    </div>
+                                )}
+
+                                <div className="grid flex-1 grid-cols-2 gap-4">
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            Product Name
+                                        </Label>
+                                        <p className="font-medium">{viewingProduct.name}</p>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            Product ID
+                                        </Label>
+                                        <p className="font-mono font-medium">
+                                            #{viewingProduct.id}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            Brand
+                                        </Label>
+                                        <p className="font-medium">
+                                            {viewingProduct.brand?.brand_name ?? '—'}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            Variant SKU
+                                        </Label>
+                                        <p className="font-mono font-medium">
+                                            {viewingProduct.variant?.sku ?? '—'}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            Color
+                                        </Label>
+                                        <p className="font-medium">
+                                            {viewingProduct.variant?.color ?? '—'}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            Price
+                                        </Label>
+                                        <p className="font-semibold">
+                                            {formatCurrency(viewingProduct.variant?.price)}
+                                        </p>
+                                    </div>
+                                    <div className="col-span-2">
+                                        <Label className="text-xs text-muted-foreground">
+                                            Created
+                                        </Label>
+                                        <p className="font-medium">
+                                            {formatDate(viewingProduct.created_at)}
+                                        </p>
+                                    </div>
                                 </div>
                             </div>
+
                             <div className="border-t pt-3">
-                                <Label className="text-xs text-muted-foreground">Description</Label>
-                                <p className="text-foreground/90 bg-muted/10 rounded-lg border p-4 text-sm leading-relaxed whitespace-pre-wrap">
-                                    {viewingProduct.description ?? 'No description provided.'}
+                                <Label className="text-xs text-muted-foreground">
+                                    Description
+                                </Label>
+                                <p className="text-foreground/90 bg-muted/20 mt-1.5 rounded-md border p-3 text-sm leading-relaxed whitespace-pre-wrap">
+                                    {viewingProduct.description || 'No description provided.'}
                                 </p>
                             </div>
-                            {viewingProduct.image_url && (
-                                <img
-                                    src={viewingProduct.image_url}
-                                    alt={viewingProduct.name}
-                                    className="rounded-lg border object-contain max-h-64"
-                                />
-                            )}
                         </div>
                     )}
                     <DialogFooter>

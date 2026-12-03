@@ -40,6 +40,10 @@ interface ProductOption {
 interface StockRecord {
     id: number;
     product_id?: number;
+    brand_name?: string;
+    sku?: string;
+    color?: string;
+    price?: number | string;
     quantity?: number | string | null;
     size?: string | null;
     status?: string | null;
@@ -142,11 +146,6 @@ interface Props {
     };
 }
 
-/**
- * Inline per-size stock editor used by the Add Stock Record and Edit Stock
- * modals. Each row holds a free-text size (e.g. "US 7", "7.5") and a
- * quantity; the total is derived from the rows.
- */
 function SizeStockEditor({
     rows,
     setRows,
@@ -323,7 +322,8 @@ export default function StocksIndex({
     const [editingStock, setEditingStock] = useState<StockRecord | null>(null);
     const [deletingStock, setDeletingStock] = useState<StockRecord | null>(null);
 
-    // Modal for Movements & Logs
+    // Modals for Movements & Logs (View, Create)
+    const [viewingMovement, setViewingMovement] = useState<StockMovementRecord | null>(null);
     const [movementModalOpen, setMovementModalOpen] = useState(false);
     const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
 
@@ -334,8 +334,6 @@ export default function StocksIndex({
         quantity: number;
     }[]>([]);
 
-    // Available size options for the edit modal (SHOE_SIZE_OPTIONS plus any
-    // legacy sizes from the edited record that aren't already in the list)
     const [editAvailableSizes, setEditAvailableSizes] = useState<string[]>(
         SHOE_SIZE_OPTIONS
     );
@@ -413,12 +411,12 @@ export default function StocksIndex({
 
     function sizePillClassName(qty: number): string {
         if (qty > 0 && qty <= 3) {
-            return 'border-amber-400/60 text-amber-700 bg-amber-50/50 hover:bg-amber-100/50';
+            return 'border-amber-400/60 text-amber-700 bg-amber-50/50 hover:bg-amber-100/50 dark:text-amber-300 dark:bg-amber-950/40';
         }
         return '';
     }
 
-    function stockSizeTotal(stock: ProductStock): number {
+    function stockSizeTotal(stock: { size_stocks?: Record<string, number> | null; quantity?: number | string | null }): number {
         const sizeStock = stock.size_stocks ?? {};
         return Object.keys(sizeStock).length > 0
             ? totalSizeStock(sizeStock)
@@ -426,27 +424,28 @@ export default function StocksIndex({
     }
 
     function renderStockSizes(stock: StockRecord, qty: number) {
-        const sizeStock = stock.size_stocks ?? {};
+        const sizeStock = stock.size_stocks ?? stock.product?.size_stocks ?? {};
         const entries = Object.entries(sizeStock);
         if (entries.length === 0) {
-            const fallback = stock.size
-                ? <Button
-                      type="button"
-                      size="sm"
-                      variant={sizePillVariant(qty)}
-                      className={cn(
-                          'px-2 py-1 text-xs font-semibold border whitespace-nowrap',
-                          sizePillClassName(qty)
-                      )}
-                      disabled
-                  >
-                      {cleanSizeLabel(stock.size)}: {qty}
-                  </Button>
-                : <span className="text-xs text-muted-foreground">{qty} units</span>;
-            return fallback;
+            return stock.size ? (
+                <Button
+                    type="button"
+                    size="sm"
+                    variant={sizePillVariant(qty)}
+                    className={cn(
+                        'px-2 py-1 text-xs font-semibold border whitespace-nowrap',
+                        sizePillClassName(qty)
+                    )}
+                    disabled
+                >
+                    {cleanSizeLabel(stock.size)}: {qty}
+                </Button>
+            ) : (
+                <span className="text-xs text-muted-foreground">{qty} units</span>
+            );
         }
         return (
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1.5">
                 {entries.map(([s, q]) => {
                     const qNum = Number(q ?? 0);
                     const cleanSize = cleanSizeLabel(s);
@@ -484,16 +483,12 @@ export default function StocksIndex({
               next_page_url: movements?.next_page_url,
           };
 
-    // Search and filter state for the unified inventory table
     const [searchTerm, setSearchTerm] = useState('');
     const [stockStatusFilter, setStockStatusFilter] = useState<
         'all' | 'in_stock' | 'low_stock' | 'out_of_stock'
     >('all');
 
-    // Filter both stockList and productStocks for the unified view
-    // We prioritize productStocks for detailed variant info, but include stockList records too
     const unifiedStocks = useMemo(() => {
-        // Build a map of productStocks by product id for quick lookup
         const productStockMap = new Map<number, ProductStock[]>();
         productStocks.forEach((ps) => {
             const existing = productStockMap.get(ps.id) || [];
@@ -501,7 +496,6 @@ export default function StocksIndex({
             productStockMap.set(ps.id, existing);
         });
 
-        // Start with productStocks (detailed variant-level data)
         let combined: Array<{
             id: number;
             name: string;
@@ -530,18 +524,17 @@ export default function StocksIndex({
             isVariantLevel: true,
         }));
 
-        // Add stockList records that don't have corresponding productStocks
         stockList.forEach((sl) => {
             const pid = sl.product_id ?? sl.product?.id;
             if (pid && !productStockMap.has(pid)) {
                 combined.push({
                     id: sl.id,
                     name: sl.product?.name ?? sl.variant?.product?.name ?? 'Unknown',
-                    brand_name: '',
-                    sku: sl.product?.sku ?? '',
-                    color: '',
+                    brand_name: sl.brand_name ?? '',
+                    sku: sl.product?.sku ?? sl.sku ?? '',
+                    color: sl.color ?? '',
                     size: sl.size ?? '',
-                    price: sl.product?.price ?? 0,
+                    price: sl.product?.price ?? sl.price ?? 0,
                     quantity: Number(sl.quantity ?? 0),
                     status: getStockStatus(sl),
                     size_stocks: sl.size_stocks ?? sl.product?.size_stocks ?? null,
@@ -551,19 +544,18 @@ export default function StocksIndex({
             }
         });
 
-        // Apply search filter
         if (searchTerm.trim()) {
             const term = searchTerm.toLowerCase();
-            combined = combined.filter((s) =>
-                s.name.toLowerCase().includes(term) ||
-                s.brand_name.toLowerCase().includes(term) ||
-                s.sku.toLowerCase().includes(term) ||
-                s.color.toLowerCase().includes(term) ||
-                s.size.toLowerCase().includes(term)
+            combined = combined.filter(
+                (s) =>
+                    s.name.toLowerCase().includes(term) ||
+                    s.brand_name.toLowerCase().includes(term) ||
+                    s.sku.toLowerCase().includes(term) ||
+                    s.color.toLowerCase().includes(term) ||
+                    s.size.toLowerCase().includes(term)
             );
         }
 
-        // Apply status filter
         if (stockStatusFilter !== 'all') {
             combined = combined.filter((s) => s.status === stockStatusFilter);
         }
@@ -589,7 +581,6 @@ export default function StocksIndex({
         return stock.product?.name ?? stock.variant?.product?.name ?? '—';
     }
 
-    // Total Stocks Handlers
     function openEditStock(stock: StockRecord) {
         setEditingStock(stock);
         const sizeStock = stock.size_stocks ?? stock.product?.size_stocks ?? {};
@@ -652,7 +643,6 @@ export default function StocksIndex({
         });
     }
 
-    // Movements & Logs Handlers
     function handleCreateMovement(e: React.FormEvent) {
         e.preventDefault();
         movementForm.post('/stock-movements', {
@@ -726,16 +716,12 @@ export default function StocksIndex({
                             )}
                         </div>
                     </div>
+
                     <Table>
                         <TableHeader>
                             <TableRow>
                                 <TableHead>Product Name</TableHead>
                                 <TableHead>Brand</TableHead>
-                                <TableHead className="hidden md:table-cell">
-                                    Variant (Size / Color / SKU)
-                                </TableHead>
-                                <TableHead>Current Quantity</TableHead>
-                                <TableHead>Sizes</TableHead>
                                 <TableHead>Status</TableHead>
                                 {(isAdmin || isStaff) && <TableHead className="text-right">Actions</TableHead>}
                             </TableRow>
@@ -744,7 +730,7 @@ export default function StocksIndex({
                             {unifiedStocks.length === 0 ? (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={(isAdmin || isStaff) ? 7 : 6}
+                                        colSpan={(isAdmin || isStaff) ? 4 : 3}
                                         className="py-6 text-center text-sm text-muted-foreground"
                                     >
                                         No products found.
@@ -753,30 +739,23 @@ export default function StocksIndex({
                             ) : (
                                 unifiedStocks.map((stock) => {
                                     const status = stock.status;
+                                    const stockPayload = {
+                                        ...stock,
+                                        product: {
+                                            id: stock.product_id,
+                                            name: stock.name,
+                                            sku: stock.sku,
+                                            price: stock.price,
+                                            size_stocks: stock.size_stocks,
+                                        },
+                                    } as unknown as StockRecord;
+
                                     return (
                                         <TableRow key={stock.id}>
                                             <TableCell className="font-medium">
                                                 {stock.name}
                                             </TableCell>
-                                            <TableCell className="hidden md:table-cell">
-                                                {stock.brand_name || '—'}
-                                            </TableCell>
-                                            <TableCell className="text-sm hidden md:table-cell">
-                                                <div className="truncate">
-                                                    {stock.size} / {stock.color || '—'} /{' '}
-                                                    {stock.sku || '—'}
-                                                </div>
-                                            </TableCell>
-                                            <TableCell>{stockSizeTotal(stock as ProductStock)}</TableCell>
-                                            <TableCell className="text-sm">
-                                                {renderStockSizes(
-                                                    {
-                                                        size_stocks: stock.size_stocks,
-                                                        size: stock.size,
-                                                    } as StockRecord,
-                                                    stock.quantity
-                                                )}
-                                            </TableCell>
+                                            <TableCell>{stock.brand_name || '—'}</TableCell>
                                             <TableCell>
                                                 <Badge
                                                     variant={
@@ -792,41 +771,26 @@ export default function StocksIndex({
                                             </TableCell>
                                             {(isAdmin || isStaff) && (
                                                 <TableCell className="text-right">
-                                                    <div className="flex justify-end gap-3 text-xs font-medium">
+                                                    <div className="flex items-center justify-end gap-3 text-xs font-medium">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setViewingStock(stockPayload)}
+                                                            className="text-foreground hover:underline"
+                                                        >
+                                                            View
+                                                        </button>
                                                         {isAdmin && (
                                                             <>
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() =>
-                                                                        setViewingStock({
-                                                                            ...stock,
-                                                                            product: { id: stock.product_id, name: stock.name, sku: stock.sku },
-                                                                        } as unknown as StockRecord)
-                                                                    }
-                                                                    className="text-foreground hover:underline"
-                                                                >
-                                                                    View
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        openEditStock({
-                                                                            ...stock,
-                                                                            product: { id: stock.product_id, name: stock.name, sku: stock.sku },
-                                                                        } as unknown as StockRecord)
-                                                                    }
+                                                                    onClick={() => openEditStock(stockPayload)}
                                                                     className="text-foreground hover:underline"
                                                                 >
                                                                     Edit
                                                                 </button>
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() =>
-                                                                        setDeletingStock({
-                                                                            ...stock,
-                                                                            product: { id: stock.product_id, name: stock.name, sku: stock.sku },
-                                                                        } as unknown as StockRecord)
-                                                                    }
+                                                                    onClick={() => setDeletingStock(stockPayload)}
                                                                     className="text-destructive hover:underline"
                                                                 >
                                                                     Delete
@@ -902,11 +866,9 @@ export default function StocksIndex({
                             <TableRow>
                                 <TableHead>Submitted By</TableHead>
                                 <TableHead>Product</TableHead>
-                                <TableHead>Size</TableHead>
                                 <TableHead>Type</TableHead>
                                 <TableHead>Quantity</TableHead>
                                 <TableHead>Status</TableHead>
-                                <TableHead>Created</TableHead>
                                 {(isAdmin || isStaff) && <TableHead className="text-right">Actions</TableHead>}
                             </TableRow>
                         </TableHeader>
@@ -914,7 +876,7 @@ export default function StocksIndex({
                             {filteredMovements.length === 0 ? (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={(isAdmin || isStaff) ? 8 : 7}
+                                        colSpan={(isAdmin || isStaff) ? 6 : 5}
                                         className="py-6 text-center text-sm text-muted-foreground"
                                     >
                                         No{' '}
@@ -935,14 +897,8 @@ export default function StocksIndex({
                                         movement.quantity_change ?? movement.quantity ?? 0
                                     );
 
-                                    // Backend enforces Stock-In only, so every row is an inbound movement.
                                     const typeLabel = 'Stock In';
-
                                     const status = getMovementStatus(movement);
-
-                                    const displaySize = movement.size
-                                        ? cleanSizeLabel(movement.size)
-                                        : '—';
 
                                     return (
                                         <TableRow key={movement.id}>
@@ -953,9 +909,6 @@ export default function StocksIndex({
                                                 {movement.product?.name ??
                                                     movement.variant?.product?.name ??
                                                     '—'}
-                                            </TableCell>
-                                            <TableCell className="text-sm">
-                                                <Badge variant="secondary">{displaySize}</Badge>
                                             </TableCell>
                                             <TableCell className="capitalize">{typeLabel}</TableCell>
                                             <TableCell>{qty}</TableCell>
@@ -972,38 +925,38 @@ export default function StocksIndex({
                                                     {formatStockStatus(status)}
                                                 </Badge>
                                             </TableCell>
-                                            <TableCell>
-                                                {formatDateTime(
-                                                    movement.created_at_formatted ??
-                                                        movement.created_at
-                                                )}
-                                            </TableCell>
                                             {(isAdmin || isStaff) && (
                                                 <TableCell className="text-right">
-                                                    {status === 'pending' && isAdmin ? (
-                                                        <div className="flex justify-end gap-2">
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                variant="outline"
-                                                                onClick={() => handleApprove(movement.id)}
-                                                            >
-                                                                Approve
-                                                            </Button>
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                variant="destructive"
-                                                                onClick={() => handleReject(movement.id)}
-                                                            >
-                                                                Reject
-                                                            </Button>
-                                                        </div>
-                                                    ) : (
-                                                        <span className="text-xs text-muted-foreground">
-                                                            —
-                                                        </span>
-                                                    )}
+                                                    <div className="flex items-center justify-end gap-3 text-xs font-medium">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setViewingMovement(movement)}
+                                                            className="text-foreground hover:underline"
+                                                        >
+                                                            View
+                                                        </button>
+
+                                                        {status === 'pending' && isAdmin && (
+                                                            <>
+                                                                <Button
+                                                                    type="button"
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    onClick={() => handleApprove(movement.id)}
+                                                                >
+                                                                    Approve
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    size="sm"
+                                                                    variant="destructive"
+                                                                    onClick={() => handleReject(movement.id)}
+                                                                >
+                                                                    Reject
+                                                                </Button>
+                                                            </>
+                                                        )}
+                                                    </div>
                                                 </TableCell>
                                             )}
                                         </TableRow>
@@ -1044,59 +997,211 @@ export default function StocksIndex({
                 </section>
             </div>
 
-            {/* MODAL 2: View Stock Details */}
+            {/* MODAL 1: View Product & Stock Details */}
             <Dialog open={!!viewingStock} onOpenChange={(open) => !open && setViewingStock(null)}>
-                <DialogContent>
+                <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>Stock Information</DialogTitle>
+                        <DialogTitle>{getStockProductName(viewingStock)}</DialogTitle>
                         <DialogDescription>
-                            Detailed inventory record for {getStockProductName(viewingStock)}.
+                            Full variant, quantity, and per-size stock breakdown.
                         </DialogDescription>
                     </DialogHeader>
 
                     {viewingStock && (
-                        <div className="space-y-3 rounded-lg border border-border/60 bg-muted/30 p-4 text-sm">
-                            <div className="flex justify-between">
-                                <span className="text-muted-foreground">Record ID</span>
-                                <span className="font-medium">#{viewingStock.id}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-muted-foreground">Product</span>
-                                <span className="font-medium">
-                                    {getStockProductName(viewingStock)}
-                                </span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-muted-foreground">Current Quantity</span>
-                                <span className="font-semibold">
-                                    {Number(viewingStock.quantity ?? 0)} units
-                                </span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-muted-foreground">Stock Status</span>
-                                <Badge
-                                    variant={
-                                        getStockStatus(viewingStock) === 'out_of_stock'
-                                            ? 'destructive'
-                                            : getStockStatus(viewingStock) === 'low_stock'
-                                            ? 'secondary'
-                                            : 'default'
-                                    }
-                                >
-                                    {formatStockStatus(getStockStatus(viewingStock))}
-                                </Badge>
-                            </div>
-                            {viewingStock.updated_at && (
+                        <div className="space-y-4 text-sm">
+                            <div className="space-y-3 rounded-lg border border-border/60 bg-muted/30 p-4">
                                 <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Last Updated</span>
-                                    <span>{formatDateTime(viewingStock.updated_at)}</span>
+                                    <span className="text-muted-foreground">Product Name</span>
+                                    <span className="font-medium">
+                                        {getStockProductName(viewingStock)}
+                                    </span>
                                 </div>
-                            )}
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Brand</span>
+                                    <span className="font-medium">
+                                        {viewingStock.brand_name || '—'}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Variant (Size / Color / SKU)</span>
+                                    <span className="font-medium">
+                                        {viewingStock.size || '—'} / {viewingStock.color || '—'} /{' '}
+                                        {viewingStock.sku || viewingStock.product?.sku || '—'}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Current Quantity</span>
+                                    <span className="font-semibold">
+                                        {stockSizeTotal(viewingStock)} units
+                                    </span>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-muted-foreground">Status</span>
+                                    <Badge
+                                        variant={
+                                            getStockStatus(viewingStock) === 'out_of_stock'
+                                                ? 'destructive'
+                                                : getStockStatus(viewingStock) === 'low_stock'
+                                                ? 'secondary'
+                                                : 'default'
+                                        }
+                                    >
+                                        {formatStockStatus(getStockStatus(viewingStock))}
+                                    </Badge>
+                                </div>
+                                {viewingStock.updated_at && (
+                                    <div className="flex justify-between">
+                                        <span className="text-muted-foreground">Last Updated</span>
+                                        <span>{formatDateTime(viewingStock.updated_at)}</span>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-4">
+                                <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                                    Sizes Breakdown
+                                </p>
+                                {renderStockSizes(viewingStock, Number(viewingStock.quantity ?? 0))}
+                            </div>
                         </div>
                     )}
 
-                    <DialogFooter>
+                    <DialogFooter className="gap-2 sm:justify-end">
+                        {viewingStock && (isAdmin || isStaff) && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    const pid = viewingStock.product_id ?? viewingStock.product?.id ?? viewingStock.id;
+                                    const sz = viewingStock.size ?? undefined;
+                                    setViewingStock(null);
+                                    openStockIn(pid, sz);
+                                }}
+                            >
+                                + Stock In
+                            </Button>
+                        )}
                         <Button type="button" onClick={() => setViewingStock(null)}>
+                            Close
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* MODAL 2: View Movement Details */}
+            <Dialog
+                open={!!viewingMovement}
+                onOpenChange={(open) => !open && setViewingMovement(null)}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>
+                            {viewingMovement?.product?.name ??
+                                viewingMovement?.variant?.product?.name ??
+                                'Movement Details'}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Full stock movement and audit trail details.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {viewingMovement && (() => {
+                        const submittedBy =
+                            viewingMovement.user?.name ??
+                            viewingMovement.stock_logs?.[0]?.user?.name ??
+                            viewingMovement.logs?.[0]?.user?.name ??
+                            'Unknown';
+                        const qty = Number(
+                            viewingMovement.quantity_change ?? viewingMovement.quantity ?? 0
+                        );
+                        const status = getMovementStatus(viewingMovement);
+                        const displaySize = viewingMovement.size
+                            ? cleanSizeLabel(viewingMovement.size)
+                            : '—';
+
+                        return (
+                            <div className="space-y-3 rounded-lg border border-border/60 bg-muted/30 p-4 text-sm">
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Submitted By</span>
+                                    <span className="font-medium">{submittedBy}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Product</span>
+                                    <span className="font-medium">
+                                        {viewingMovement.product?.name ??
+                                            viewingMovement.variant?.product?.name ??
+                                            '—'}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Type</span>
+                                    <span className="font-medium">Stock In</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Quantity</span>
+                                    <span className="font-semibold">{qty} units</span>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-muted-foreground">Size</span>
+                                    <Badge variant="secondary">{displaySize}</Badge>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-muted-foreground">Status</span>
+                                    <Badge
+                                        variant={
+                                            status === 'approved'
+                                                ? 'default'
+                                                : status === 'rejected'
+                                                ? 'destructive'
+                                                : 'secondary'
+                                        }
+                                    >
+                                        {formatStockStatus(status)}
+                                    </Badge>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Created</span>
+                                    <span>
+                                        {formatDateTime(
+                                            viewingMovement.created_at_formatted ??
+                                                viewingMovement.created_at
+                                        )}
+                                    </span>
+                                </div>
+                            </div>
+                        );
+                    })()}
+
+                    <DialogFooter className="gap-2 sm:justify-end">
+                        {viewingMovement &&
+                            getMovementStatus(viewingMovement) === 'pending' &&
+                            isAdmin && (
+                                <>
+                                    <Button
+                                        type="button"
+                                        variant="destructive"
+                                        onClick={() => {
+                                            const id = viewingMovement.id;
+                                            setViewingMovement(null);
+                                            handleReject(id);
+                                        }}
+                                    >
+                                        Reject
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => {
+                                            const id = viewingMovement.id;
+                                            setViewingMovement(null);
+                                            handleApprove(id);
+                                        }}
+                                    >
+                                        Approve
+                                    </Button>
+                                </>
+                            )}
+                        <Button type="button" onClick={() => setViewingMovement(null)}>
                             Close
                         </Button>
                     </DialogFooter>

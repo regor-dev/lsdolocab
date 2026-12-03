@@ -1,22 +1,27 @@
-import AppLayout from '@/layouts/app-layout';
-import { router } from '@inertiajs/react';
-import { Edit3, Eye, Mail, MoreHorizontal, Plus, Search, Trash2, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-
+import { Head, router } from '@inertiajs/react';
+import AppLayout from '@/layouts/app-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Label } from '@/components/ui/label';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
+import { Plus, Search, X } from 'lucide-react';
 
 const USERS_URL = '/admin/user';
 
@@ -30,10 +35,13 @@ export interface User {
     name: string;
     email: string;
     age?: number | null;
+    birth_date?: string | null;
+    cellphone_number?: string | null;
     address?: string | null;
     gender?: string | null;
     img?: string | null;
     has_img?: boolean;
+    created_at?: string;
     updated_at?: string;
     roles?: Role[];
 }
@@ -50,12 +58,67 @@ interface UserIndexProps {
     roles?: Role[];
 }
 
+function formatDate(isoString?: string | null): string {
+    if (!isoString) return '—';
+    const date = new Date(isoString);
+    if (isNaN(date.getTime())) return '—';
+    return date.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+    });
+}
+
+function getInitials(name: string): string {
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function UserAvatar({
+    user,
+    size = 'sm',
+}: {
+    user: User;
+    size?: 'sm' | 'lg';
+}) {
+    const [imgError, setImgError] = useState(false);
+    const dimensions = size === 'lg' ? 'h-24 w-24 text-xl' : 'h-9 w-9 text-xs';
+    const shape = size === 'lg' ? 'rounded-lg' : 'rounded-full';
+
+    if (user.has_img && !imgError) {
+        return (
+            <img
+                src={`${USERS_URL}/${user.id}/avatar?v=${Date.parse(user.updated_at ?? '') || 0}`}
+                alt={user.name}
+                loading="lazy"
+                decoding="async"
+                onError={() => setImgError(true)}
+                className={`${dimensions} ${shape} shrink-0 border border-border/60 object-cover`}
+            />
+        );
+    }
+
+    return (
+        <div
+            className={`${dimensions} ${shape} flex shrink-0 items-center justify-center border border-border/60 bg-muted font-semibold text-muted-foreground`}
+        >
+            {getInitials(user.name)}
+        </div>
+    );
+}
+
 export default function UserIndex({ users, filters, roles = [] }: UserIndexProps) {
     const [search, setSearch] = useState(filters?.search || '');
     const [role, setRole] = useState(filters?.role || 'all');
     const isInitialMount = useRef(true);
 
-    // Debounced search and filter auto-submit
+    const [viewingUser, setViewingUser] = useState<User | null>(null);
+    const [deletingUser, setDeletingUser] = useState<User | null>(null);
+
+    const userList: User[] = users?.data ?? [];
+
     useEffect(() => {
         if (isInitialMount.current) {
             isInitialMount.current = false;
@@ -69,55 +132,74 @@ export default function UserIndex({ users, filters, roles = [] }: UserIndexProps
                     search,
                     role: role === 'all' ? '' : role,
                 },
-                { preserveState: true, replace: true, preserveScroll: true, only: ['users', 'filters'] },
+                {
+                    preserveState: true,
+                    replace: true,
+                    preserveScroll: true,
+                    only: ['users', 'filters'],
+                },
             );
         }, 300);
 
         return () => clearTimeout(timer);
     }, [search, role]);
 
-    const handleDelete = (id: number) => {
-        if (confirm('Are you sure you want to delete this user account?')) {
-            router.delete(`${USERS_URL}/${id}`);
-        }
-    };
+    const roleFilterOptions = [
+        { value: 'all', label: `All Roles (${users?.total ?? userList.length})` },
+        { value: 'Admin', label: 'Admin' },
+        { value: 'Staff', label: 'Staff' },
+        { value: 'Customer', label: 'Customer' },
+        ...roles
+            .filter((r) => !['Admin', 'Staff', 'Customer'].includes(r.role_name))
+            .map((r) => ({ value: String(r.id), label: r.role_name })),
+    ];
+
+    function handleDeleteUser() {
+        if (!deletingUser) return;
+        router.delete(`${USERS_URL}/${deletingUser.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setDeletingUser(null),
+        });
+    }
 
     return (
-        <AppLayout
-            breadcrumbs={[
-                { title: 'Dashboard', href: '/dashboard' },
-                { title: 'Users', href: USERS_URL },
-            ]}
-        >
-            <div className="w-full flex-1 space-y-6 p-6">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight">User Directory</h1>
-                        <p className="text-muted-foreground text-sm">Manage user accounts, system access credentials, and assigned roles.</p>
-                    </div>
-                    <Button onClick={() => router.get(`${USERS_URL}/create`)} className="gap-2">
-                        <Plus className="h-4 w-4" /> Add User
-                    </Button>
+        <AppLayout>
+            <Head title="Users" />
+
+            <div className="space-y-6 p-6">
+                {/* Consistent Page Header */}
+                <div>
+                    <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
+                        User Management
+                    </p>
+                    <h1 className="mt-1 text-2xl font-bold tracking-tight">Users</h1>
+                    <p className="text-sm text-muted-foreground">
+                        Manage user accounts, system access credentials, and assigned roles.
+                    </p>
                 </div>
 
-                <Card className="w-full">
-                    <CardHeader className="pb-4">
-                        <CardTitle>Total Users</CardTitle>
-                        <CardDescription>
-                            Total records: <span className="text-foreground font-semibold">{users?.total ?? 0}</span>
-                        </CardDescription>
-                    </CardHeader>
+                {/* CARD — User Directory */}
+                <section className="rounded-xl border border-border/60 bg-card p-6 shadow-sm">
+                    <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <p className="text-[11px] font-semibold tracking-widest text-muted-foreground uppercase">
+                                Directory
+                            </p>
+                            <h2 className="mt-0.5 text-lg font-semibold">User Directory</h2>
+                            <p className="text-xs text-muted-foreground">
+                                {users?.total ?? 0} registered account(s) in the system.
+                            </p>
+                        </div>
 
-                    <CardContent className="space-y-4">
-                        <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-                            {/* Search Bar */}
-                            <div className="relative w-full sm:w-80">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative w-64 sm:w-72">
                                 <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-4 w-4" />
                                 <Input
-                                    placeholder="Type to search user name or email..."
-                                    className="pr-8 pl-9"
+                                    type="text"
+                                    placeholder="Search user name or email..."
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
+                                    className="pr-8 pl-9"
                                 />
                                 {search && (
                                     <button
@@ -130,159 +212,302 @@ export default function UserIndex({ users, filters, roles = [] }: UserIndexProps
                                     </button>
                                 )}
                             </div>
-
-                            {/* Role Filter Dropdown with Explicit Admin, Staff, and Customer Options */}
-                            <Select value={role} onValueChange={(val) => setRole(val)}>
-                                <SelectTrigger className="w-full sm:w-[180px]">
-                                    <SelectValue placeholder="Filter by Role" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">All Roles</SelectItem>
-
-                                    {/* Standard predefined role filters */}
-                                    <SelectItem value="Admin">Admin</SelectItem>
-                                    <SelectItem value="Staff">Staff</SelectItem>
-                                    <SelectItem value="Customer">Customer</SelectItem>
-
-                                    {/* Dynamic Database Roles fallback */}
-                                    {roles
-                                        .filter((r) => !['Admin', 'Staff', 'Customer'].includes(r.role_name))
-                                        .map((r) => (
-                                            <SelectItem key={r.id} value={String(r.id)}>
-                                                {r.role_name}
-                                            </SelectItem>
-                                        ))}
-                                </SelectContent>
-                            </Select>
+                            <Button onClick={() => router.get(`${USERS_URL}/create`)}>
+                                <Plus className="mr-1.5 h-4 w-4" />
+                                Add User
+                            </Button>
                         </div>
+                    </div>
 
-                        {/* Users Table */}
-                        <div className="w-full overflow-hidden rounded-md border">
-                            <Table className="w-full">
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="w-[30%]">User Name</TableHead>
-                                        <TableHead className="w-[20%]">Email Address</TableHead>
-                                        <TableHead className="w-[15%]">Gender</TableHead>
-                                        <TableHead className="w-[15%]">System Role</TableHead>
-                                        <TableHead className="w-[20%] text-right">Actions</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {users?.data && users.data.length > 0 ? (
-                                        users.data.map((u) => (
-                                            <TableRow key={u.id}>
-                                                <TableCell className="font-medium">
-                                                    <div className="flex items-center gap-2">
-                                                        {u.has_img ? (
-                                                            <img
-                                                                src={`${USERS_URL}/${u.id}/avatar?v=${Date.parse(u.updated_at ?? '') || 0}`}
-                                                                alt={u.name}
-                                                                width={36}
-                                                                height={36}
-                                                                loading="lazy"
-                                                                decoding="async"
-                                                                className="h-9 w-9 rounded-full object-cover"
-                                                            />
-                                                        ) : (
-                                                            <Users className="text-muted-foreground h-4 w-4" />
-                                                        )}
-                                                        {u.name}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="text-muted-foreground text-sm">
-                                                    <span className="flex items-center gap-1.5">
-                                                        <Mail className="text-muted-foreground h-3.5 w-3.5" />
-                                                        {u.email}
+                    {/* Segmented Role Filter Pills */}
+                    <div className="mb-4 flex flex-wrap items-center gap-2">
+                        {roleFilterOptions.map((tab) => (
+                            <Button
+                                key={tab.value}
+                                type="button"
+                                size="sm"
+                                variant={role === tab.value ? 'default' : 'outline'}
+                                onClick={() => setRole(tab.value)}
+                            >
+                                {tab.label}
+                            </Button>
+                        ))}
+                    </div>
+
+                    {/* Clean 4-Column Table matching Brands, Products & Stocks */}
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>User Name</TableHead>
+                                <TableHead>Email Address</TableHead>
+                                <TableHead>Role</TableHead>
+                                <TableHead className="text-right">Actions</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {userList.length > 0 ? (
+                                userList.map((u) => (
+                                    <TableRow key={u.id}>
+                                        <TableCell className="font-medium">
+                                            <div className="flex items-center gap-3">
+                                                <UserAvatar user={u} size="sm" />
+                                                <span>{u.name}</span>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="text-sm text-muted-foreground">
+                                            {u.email}
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {u.roles && u.roles.length > 0 ? (
+                                                    u.roles.map((r) => (
+                                                        <Badge
+                                                            key={r.id}
+                                                            variant="outline"
+                                                            className="font-normal"
+                                                        >
+                                                            {r.role_name}
+                                                        </Badge>
+                                                    ))
+                                                ) : (
+                                                    <span className="text-sm text-muted-foreground">
+                                                        —
                                                     </span>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Badge variant="outline" className="font-normal capitalize">
-                                                        {u.gender ?? 'Not specified'}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="flex flex-wrap gap-1">
-                                                        {u.roles && u.roles.length > 0 ? (
-                                                            u.roles.map((r) => (
-                                                                <Badge key={r.id} variant="outline" className="font-normal">
-                                                                    {r.role_name}
-                                                                </Badge>
-                                                            ))
-                                                        ) : (
-                                                            <Badge variant="secondary" className="text-muted-foreground font-normal">
-                                                                No Role
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild>
-                                                            <Button variant="ghost" className="h-8 w-8 p-0" aria-label={`Actions for ${u.name}`}>
-                                                                <MoreHorizontal className="h-4 w-4" />
-                                                            </Button>
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end">
-                                                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                            <DropdownMenuItem
-                                                                onClick={() => router.get(`${USERS_URL}/${u.id}`)}
-                                                                className="cursor-pointer gap-2"
-                                                            >
-                                                                <Eye className="h-4 w-4" /> View Details
-                                                            </DropdownMenuItem>
-                                                            <DropdownMenuItem
-                                                                onClick={() => router.get(`${USERS_URL}/${u.id}/edit`)}
-                                                                className="cursor-pointer gap-2"
-                                                            >
-                                                                <Edit3 className="h-4 w-4" /> Edit
-                                                            </DropdownMenuItem>
-                                                            <DropdownMenuSeparator />
-                                                            <DropdownMenuItem
-                                                                onClick={() => handleDelete(u.id)}
-                                                                className="text-destructive cursor-pointer gap-2"
-                                                            >
-                                                                <Trash2 className="h-4 w-4" /> Delete
-                                                            </DropdownMenuItem>
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))
-                                    ) : (
-                                        <TableRow>
-                                            <TableCell colSpan={4} className="text-muted-foreground h-24 text-center">
-                                                No users found matching criteria.
-                                            </TableCell>
-                                        </TableRow>
-                                    )}
-                                </TableBody>
-                            </Table>
-                        </div>
+                                                )}
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                            <div className="flex justify-end gap-3 text-xs font-medium">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setViewingUser(u)}
+                                                    className="text-foreground hover:underline"
+                                                >
+                                                    View
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        router.get(`${USERS_URL}/${u.id}/edit`)
+                                                    }
+                                                    className="text-foreground hover:underline"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDeletingUser(u)}
+                                                    className="text-destructive hover:underline"
+                                                >
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ))
+                            ) : (
+                                <TableRow>
+                                    <TableCell
+                                        colSpan={4}
+                                        className="py-6 text-center text-sm text-muted-foreground"
+                                    >
+                                        No users found matching criteria.
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                        </TableBody>
+                    </Table>
 
-                        {/* Pagination Controls */}
-                        {users?.links && users.links.length > 3 && (
-                            <div className="flex items-center justify-between pt-2">
-                                <span className="text-muted-foreground text-sm">
-                                    Page {users.current_page} of {users.last_page}
-                                </span>
-                                <div className="flex gap-1">
-                                    {users.links.map((link, i) => (
-                                        <Button
-                                            key={i}
-                                            variant={link.active ? 'default' : 'outline'}
-                                            size="sm"
-                                            disabled={!link.url}
-                                            onClick={() => link.url && router.get(link.url, {}, { preserveState: true, preserveScroll: true, only: ['users', 'filters'] })}
-                                            dangerouslySetInnerHTML={{ __html: link.label }}
-                                        />
-                                    ))}
+                    {/* Pagination Controls */}
+                    {users?.links && users.links.length > 3 && (
+                        <div className="mt-4 flex items-center justify-between pt-2">
+                            <span className="text-sm text-muted-foreground">
+                                Page {users.current_page} of {users.last_page}
+                            </span>
+                            <div className="flex gap-1">
+                                {users.links.map((link, i) => (
+                                    <Button
+                                        key={i}
+                                        variant={link.active ? 'default' : 'outline'}
+                                        size="sm"
+                                        disabled={!link.url}
+                                        onClick={() =>
+                                            link.url &&
+                                            router.get(
+                                                link.url,
+                                                {},
+                                                {
+                                                    preserveState: true,
+                                                    preserveScroll: true,
+                                                    only: ['users', 'filters'],
+                                                },
+                                            )
+                                        }
+                                        dangerouslySetInnerHTML={{ __html: link.label }}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </section>
+            </div>
+
+            {/* MODAL — View User Details */}
+            <Dialog
+                open={!!viewingUser}
+                onOpenChange={(open) => !open && setViewingUser(null)}
+            >
+                <DialogContent className="max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle>{viewingUser?.name}</DialogTitle>
+                        <DialogDescription>
+                            User profile details, role assignment, and contact information.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {viewingUser && (
+                        <div className="space-y-4 rounded-lg border border-border/60 bg-muted/30 p-4 text-sm">
+                            <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+                                <UserAvatar user={viewingUser} size="lg" />
+
+                                <div className="grid flex-1 grid-cols-2 gap-4">
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            Full Name
+                                        </Label>
+                                        <p className="font-medium">{viewingUser.name}</p>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            User ID
+                                        </Label>
+                                        <p className="font-mono font-medium">#{viewingUser.id}</p>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            Email Address
+                                        </Label>
+                                        <p className="font-medium break-all">{viewingUser.email}</p>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            System Role
+                                        </Label>
+                                        <div className="mt-0.5 flex flex-wrap gap-1">
+                                            {viewingUser.roles && viewingUser.roles.length > 0 ? (
+                                                viewingUser.roles.map((r) => (
+                                                    <Badge
+                                                        key={r.id}
+                                                        variant="outline"
+                                                        className="font-normal"
+                                                    >
+                                                        {r.role_name}
+                                                    </Badge>
+                                                ))
+                                            ) : (
+                                                <span className="text-muted-foreground">—</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            Gender
+                                        </Label>
+                                        <p className="font-medium capitalize">
+                                            {viewingUser.gender || '—'}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">Age</Label>
+                                        <p className="font-medium">
+                                            {viewingUser.age ?? '—'}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            Cellphone Number
+                                        </Label>
+                                        <p className="font-medium">
+                                            {viewingUser.cellphone_number || '—'}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <Label className="text-xs text-muted-foreground">
+                                            Last Updated
+                                        </Label>
+                                        <p className="font-medium">
+                                            {formatDate(
+                                                viewingUser.updated_at ?? viewingUser.created_at,
+                                            )}
+                                        </p>
+                                    </div>
                                 </div>
                             </div>
+
+                            {viewingUser.address && (
+                                <div className="border-t pt-3">
+                                    <Label className="text-xs text-muted-foreground">
+                                        Address
+                                    </Label>
+                                    <p className="text-foreground/90 bg-muted/20 mt-1.5 rounded-md border p-3 text-sm leading-relaxed">
+                                        {viewingUser.address}
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    <DialogFooter className="gap-2 sm:justify-end">
+                        {viewingUser && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    const id = viewingUser.id;
+                                    setViewingUser(null);
+                                    router.get(`${USERS_URL}/${id}/edit`);
+                                }}
+                            >
+                                Edit User
+                            </Button>
                         )}
-                    </CardContent>
-                </Card>
-            </div>
+                        <Button type="button" onClick={() => setViewingUser(null)}>
+                            Close
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* MODAL — Delete User Confirmation */}
+            <Dialog
+                open={!!deletingUser}
+                onOpenChange={(open) => !open && setDeletingUser(null)}
+            >
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Delete User</DialogTitle>
+                        <DialogDescription>
+                            Are you sure you want to delete user{' '}
+                            <span className="font-medium text-foreground">
+                                {deletingUser?.name}
+                            </span>
+                            ? This action cannot be undone.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setDeletingUser(null)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button type="button" variant="destructive" onClick={handleDeleteUser}>
+                            Delete User
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </AppLayout>
     );
 }

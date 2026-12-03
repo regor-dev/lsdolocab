@@ -216,18 +216,14 @@ export default function BrandIndex({ brands, filters }: Props) {
                                     <TableRow key={b.id}>
                                         <TableCell className="font-medium">
                                             <div className="flex items-center gap-3">
-                                                {b.image_url ? (
+                                                {b.image_url && (
                                                     <img
                                                         src={b.image_url}
                                                         alt={b.brand_name}
                                                         className="h-10 w-10 rounded object-contain"
                                                     />
-                                                ) : (
-                                                    <span className="text-muted-foreground h-4 w-4 flex items-center justify-center">
-                                                        -
-                                                    </span>
                                                 )}
-                                                {b.brand_name}
+                                                <span>{b.brand_name}</span>
                                             </div>
                                         </TableCell>
                                         <TableCell>{b.products_count ?? 0}</TableCell>
