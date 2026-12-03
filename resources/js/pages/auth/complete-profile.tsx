@@ -1,10 +1,18 @@
 import InputError from '@/components/input-error';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { type SharedData } from '@/types';
 import { formatCellphone } from '@/utils/cellphone';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import {
+    Building2,
+    Calendar,
+    Home,
+    LoaderCircle,
+    LogOut,
+    MapPin,
+    Navigation,
+    Phone,
+    ShieldCheck,
+} from 'lucide-react';
 import {
     type ChangeEvent,
     type FormEventHandler,
@@ -41,7 +49,7 @@ interface ShopeeAddressFormProps {
     disabled?: boolean;
 }
 
-interface ProfileForm {
+type ProfileForm = {
     [key: string]: string | number | null;
     birth_date: string;
     address: string;
@@ -52,7 +60,7 @@ interface ProfileForm {
     barangay: string;
     street: string;
     zip_code: string;
-}
+};
 
 function toTitleCase(value: string): string {
     return value
@@ -84,15 +92,10 @@ function formatLocalDate(date: Date): string {
 
 export default function CompleteProfile({ sessionData }: { sessionData?: Record<string, unknown> }) {
     const { auth } = usePage<SharedData>().props;
-    // Strict minimum age of 18 for every user, regardless of role.
     const maxBirthDate = latestAllowedBirthDate(18);
 
     const sessionFormData = sessionData as Partial<ProfileForm> | undefined;
 
-    // The address column stores a JSON object (street, barangay, city,
-    // province). Parse it once so both the form fields and the location
-    // picker are seeded from the same source, keeping every required field
-    // bound in useForm data before post().
     const initialAddress = sessionFormData?.address ?? auth?.user?.address ?? '';
     let initialProvince = '';
     let initialCity = '';
@@ -126,8 +129,6 @@ export default function CompleteProfile({ sessionData }: { sessionData?: Record<
         zip_code: initialPostalCode,
     });
 
-    // Inline guard: the date input is capped at maxBirthDate, but surface a
-    // clear error if an under-18 date is submitted anyway (e.g. pre-filled data).
     const underageBirthDate =
         data.birth_date !== '' && data.birth_date > maxBirthDate;
 
@@ -135,8 +136,7 @@ export default function CompleteProfile({ sessionData }: { sessionData?: Record<
         event.preventDefault();
         post(route('profile.complete.update'), {
             onSuccess: () => {
-                // The controller redirects to the shop route on completion;
-                // Inertia follows that redirect automatically.
+                // Inertia follows the redirect automatically.
             },
         });
     };
@@ -145,144 +145,256 @@ export default function CompleteProfile({ sessionData }: { sessionData?: Record<
         setData('birth_date', event.target.value);
     };
 
-    const handleAddressChange = ({
-        province,
-        city,
-        barangay,
-        zip_code,
-        street,
-    }: {
-        province: string;
-        city: string;
-        barangay: string;
-        zip_code: string;
-        street: string;
-    }) => {
-        setData('postal_code', zip_code);
-        setData('zip_code', zip_code);
-        setData('province', province);
-        setData('city', city);
-        setData('barangay', barangay);
-        setData('street', street);
-        setData(
-            'address',
-            JSON.stringify({
-                street,
-                barangay,
-                city,
-                province,
-                region: '',
-                country: 'Philippines',
-            }),
-        );
-    };
+    const handleAddressChange = useCallback(
+        ({
+            province,
+            city,
+            barangay,
+            zip_code,
+            street,
+        }: {
+            province: string;
+            city: string;
+            barangay: string;
+            zip_code: string;
+            street: string;
+        }) => {
+            setData('postal_code', zip_code);
+            setData('zip_code', zip_code);
+            setData('province', province);
+            setData('city', city);
+            setData('barangay', barangay);
+            setData('street', street);
+            setData(
+                'address',
+                JSON.stringify({
+                    street,
+                    barangay,
+                    city,
+                    province,
+                    region: '',
+                    country: 'Philippines',
+                }),
+            );
+        },
+        [setData],
+    );
+
+    const firstName = toTitleCase((auth?.user?.name ?? '').split(' ')[0] || '');
 
     return (
         <>
             <Head title="Complete your profile | LS Dolocab" />
 
-            <main className="min-h-screen bg-black px-4 py-6 text-white sm:px-6 lg:px-8">
-                <div className="mx-auto w-full max-w-screen-2xl rounded-2xl border border-white/10 bg-[#0b0b0b] p-5 shadow-2xl sm:p-8">
-                    <div className="flex items-start justify-between gap-6">
-                        <div>
-                            <p className="text-xs font-bold tracking-[0.25em] text-gray-500 uppercase">
-                                Account setup
-                            </p>
-                            <h1 className="mt-3 text-3xl font-black">Complete your profile</h1>
-                            <p className="mt-3 text-sm leading-6 text-gray-400">
-                                Hi {toTitleCase(auth?.user?.name ?? '')}, add your birth date and address to continue to your dashboard. Your age will be calculated from your birth date.
-                            </p>
-                        </div>
-                        <Link
-                            href={route('logout')}
-                            method="post"
-                            as="button"
-                            className="shrink-0 text-sm font-medium text-gray-400 hover:text-white"
-                        >
-                            Log out
-                        </Link>
-                    </div>
-
-                    <form onSubmit={submit} className="mt-8 space-y-8">
-                        <div className="grid gap-2 sm:grid-cols-2">
-                            <div className="grid gap-2">
-                                <Label htmlFor="birth_date">Birth date</Label>
-                                <Input
-                                    id="birth_date"
-                                    type="date"
-                                    min="1900-01-01"
-                                    max={maxBirthDate}
-                                    value={data.birth_date}
-                                    onChange={handleBirthDateChange}
-                                    required
-                                    disabled={processing}
-                                    className="birth-date-input h-10 border-white/10 bg-[#171717] text-white"
-                                />
-                                <InputError
-                                    message={
-                                        errors.birth_date ??
-                                        (underageBirthDate
-                                            ? 'You must be at least 18 years old.'
-                                            : undefined)
-                                    }
-                                />
-                            </div>
-
-                            <div className="grid gap-2">
-                                <Label htmlFor="cellphone_number">Cellphone Number</Label>
-                                <Input
-                                    id="cellphone_number"
-                                    type="tel"
-                                    required
-                                    value={
-                                        data.cellphone_number
-                                            ? formatCellphone(data.cellphone_number)
-                                            : ''
-                                    }
-                                    onChange={(event) => {
-                                        const raw = event.target.value.replace(/\D/g, '');
-                                        // Limit to 12 digits total including country code (63 + 10 mobile digits)
-                                        const limited = raw.slice(0, 12);
-                                        setData('cellphone_number', limited
-                                            ? formatCellphone(limited)
-                                            : '');
-                                    }}
-                                    disabled={processing}
-                                    placeholder="+63 9XX XXX YYYY"
-                                    className="h-10 border-white/10 bg-[#171717] text-white"
-                                    maxLength={16}
-                                />
-                                <InputError message={errors.cellphone_number} />
-                            </div>
-                        </div>
-
-                        <ShopeeAddressForm
-                            province={data.province}
-                            city={data.city}
-                            barangay={data.barangay}
-                            zip_code={data.zip_code}
-                            street={data.street}
-                            onChange={handleAddressChange}
-                            error={errors.address}
-                            provinceError={errors.province}
-                            cityError={errors.city}
-                            barangayError={errors.barangay}
-                            zipCodeError={errors.postal_code}
-                            streetError={errors.street}
-                            disabled={processing}
-                        />
-                        <div className="flex justify-end">
-                            <Button
-                                type="submit"
-                                disabled={processing}
-                                className="h-10 w-auto bg-white px-6 font-bold text-black hover:bg-gray-200"
-                            >
-                                {processing ? 'Saving...' : 'Save'}
-                            </Button>
-                        </div>
-                    </form>
+            <div className="relative flex min-h-[100dvh] flex-col justify-between bg-[#09090B] font-sans text-white selection:bg-white selection:text-black">
+                {/* Ambient Studio Lighting */}
+                <div className="pointer-events-none fixed inset-0 overflow-hidden">
+                    <div className="absolute -top-32 left-1/4 h-[28rem] w-[28rem] rounded-full bg-white/[0.04] blur-[140px]" />
+                    <div className="absolute right-1/4 -bottom-32 h-[28rem] w-[28rem] rounded-full bg-neutral-400/[0.04] blur-[140px]" />
                 </div>
-            </main>
+
+                {/* Top Navigation Bar */}
+                <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-5 sm:px-8 sm:py-7">
+                    <Link href="/" className="group flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-black tracking-tight text-black shadow-md transition-transform group-hover:scale-105">
+                            LS
+                        </div>
+                        <span className="text-lg font-extrabold tracking-[0.2em] text-white uppercase sm:text-xl">
+                            Dolocab
+                        </span>
+                    </Link>
+
+                    <Link
+                        href={route('logout')}
+                        method="post"
+                        as="button"
+                        className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-xs font-medium text-neutral-300 transition hover:border-white/25 hover:bg-white/10 hover:text-white sm:text-sm"
+                    >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>Log out</span>
+                    </Link>
+                </header>
+
+                {/* Main Centered Split Card */}
+                <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 items-center justify-center px-4 py-4 sm:px-8 sm:py-8">
+                    <div className="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-white/12 bg-[#111113] shadow-[0_32px_80px_-20px_rgba(0,0,0,0.9)] lg:grid-cols-12">
+                        {/* Left Panel: Editorial Showcase + Vertical Seam Tab */}
+                        <div className="relative hidden min-h-[680px] flex-col justify-between overflow-hidden bg-[#0D0D0F] p-11 lg:col-span-5 lg:flex">
+                            <img
+                                src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1200&q=90"
+                                alt="Featured footwear"
+                                className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover object-left opacity-30 grayscale contrast-125"
+                            />
+                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-black via-black/75 to-black/30" />
+                            <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-black/85 to-transparent" />
+
+                            {/* Top Badge */}
+                            <div className="relative z-10">
+                                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/50 px-4 py-1.5 text-[11px] font-semibold tracking-[0.22em] text-neutral-200 uppercase backdrop-blur-md">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                                    Account Setup
+                                </span>
+                            </div>
+
+                            {/* Vertical Seam Active Step Pill */}
+                            <div className="absolute top-1/2 right-0 z-20 flex -translate-y-1/2 flex-col items-end gap-2">
+                                <span className="cursor-default rounded-l-full bg-white py-3.5 pr-6 pl-8 text-xs font-extrabold tracking-[0.2em] text-black uppercase shadow-[-8px_8px_24px_rgba(0,0,0,0.45)]">
+                                    Profile
+                                </span>
+                            </div>
+
+                            {/* Bottom Editorial Typography */}
+                            <div className="relative z-10 pr-10">
+                                <h1 className="text-3xl leading-[1.15] font-extrabold tracking-tight text-white xl:text-4xl">
+                                    Almost Ready,
+                                    <span className="mt-1 block text-neutral-400">
+                                        {firstName || 'Welcome'}.
+                                    </span>
+                                </h1>
+                                <p className="mt-4 text-sm leading-relaxed text-neutral-400">
+                                    Add your birth date, contact number, and Philippine delivery address to unlock seamless storefront checkout.
+                                </p>
+                                <div className="mt-6 flex items-center gap-2.5 text-xs text-neutral-400">
+                                    <ShieldCheck className="h-4 w-4 shrink-0 text-white" />
+                                    <span>18+ age verification &amp; verified shipping details</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Right Panel: Pure White Form Surface */}
+                        <div className="flex flex-col justify-between bg-white px-6 py-8 text-neutral-900 sm:px-10 sm:py-10 lg:col-span-7 lg:px-12 lg:py-11">
+                            {/* Mobile Step Badge */}
+                            <div className="mb-5 flex items-center justify-center lg:hidden">
+                                <span className="inline-flex items-center gap-2 rounded-full bg-neutral-100 px-4 py-1.5 text-[11px] font-extrabold tracking-[0.18em] text-neutral-800 uppercase">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-black" />
+                                    Step 2 of 2 · Profile Setup
+                                </span>
+                            </div>
+
+                            {/* Centered Header */}
+                            <div className="flex flex-col items-center text-center">
+                                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-black text-base font-black tracking-tight text-white shadow-md">
+                                    LS
+                                </div>
+                                <h2 className="mt-3.5 text-2xl font-extrabold tracking-tight text-neutral-950 sm:text-3xl">
+                                    Complete Your Profile
+                                </h2>
+                                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-neutral-500 sm:text-sm">
+                                    Hi <span className="font-semibold text-neutral-800">{toTitleCase(auth?.user?.name ?? '')}</span>, add your birth date and delivery address to continue to the shop.
+                                </p>
+                            </div>
+
+                            {/* Form */}
+                            <form onSubmit={submit} className="mt-7 flex flex-col gap-5">
+                                {/* Personal Details Row */}
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    {/* Birth Date */}
+                                    <div>
+                                        <label
+                                            htmlFor="birth_date"
+                                            className="mb-1.5 block text-[11px] font-bold tracking-[0.14em] text-neutral-500 uppercase"
+                                        >
+                                            Birth Date
+                                        </label>
+                                        <div className="group flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5 transition-all focus-within:border-black focus-within:bg-white focus-within:ring-2 focus-within:ring-black/10">
+                                            <Calendar className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
+                                            <input
+                                                id="birth_date"
+                                                type="date"
+                                                min="1900-01-01"
+                                                max={maxBirthDate}
+                                                value={data.birth_date}
+                                                onChange={handleBirthDateChange}
+                                                required
+                                                disabled={processing}
+                                                className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 focus:ring-0 focus:outline-none sm:text-sm"
+                                            />
+                                        </div>
+                                        <InputError
+                                            className="mt-1 text-xs"
+                                            message={
+                                                errors.birth_date ??
+                                                (underageBirthDate
+                                                    ? 'You must be at least 18 years old.'
+                                                    : undefined)
+                                            }
+                                        />
+                                    </div>
+
+                                    {/* Cellphone Number */}
+                                    <div>
+                                        <label
+                                            htmlFor="cellphone_number"
+                                            className="mb-1.5 block text-[11px] font-bold tracking-[0.14em] text-neutral-500 uppercase"
+                                        >
+                                            Cellphone Number
+                                        </label>
+                                        <div className="group flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5 transition-all focus-within:border-black focus-within:bg-white focus-within:ring-2 focus-within:ring-black/10">
+                                            <Phone className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
+                                            <input
+                                                id="cellphone_number"
+                                                type="tel"
+                                                required
+                                                value={
+                                                    data.cellphone_number
+                                                        ? formatCellphone(data.cellphone_number)
+                                                        : ''
+                                                }
+                                                onChange={(event) => {
+                                                    const raw = event.target.value.replace(/\D/g, '');
+                                                    const limited = raw.slice(0, 12);
+                                                    setData(
+                                                        'cellphone_number',
+                                                        limited ? formatCellphone(limited) : '',
+                                                    );
+                                                }}
+                                                disabled={processing}
+                                                placeholder="+63 9XX XXX YYYY"
+                                                maxLength={16}
+                                                className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 placeholder:text-neutral-400 focus:ring-0 focus:outline-none sm:text-sm"
+                                            />
+                                        </div>
+                                        <InputError message={errors.cellphone_number} className="mt-1 text-xs" />
+                                    </div>
+                                </div>
+
+                                {/* Cascading Address Form */}
+                                <ShopeeAddressForm
+                                    province={data.province}
+                                    city={data.city}
+                                    barangay={data.barangay}
+                                    zip_code={data.zip_code}
+                                    street={data.street}
+                                    onChange={handleAddressChange}
+                                    error={errors.address}
+                                    provinceError={errors.province}
+                                    cityError={errors.city}
+                                    barangayError={errors.barangay}
+                                    zipCodeError={errors.postal_code}
+                                    streetError={errors.street}
+                                    disabled={processing}
+                                />
+
+                                {/* Submit CTA */}
+                                <button
+                                    type="submit"
+                                    disabled={processing}
+                                    className="mt-2 inline-flex h-12 w-full items-center justify-center rounded-full bg-black px-8 text-xs font-extrabold tracking-[0.18em] text-white uppercase shadow-md transition hover:bg-neutral-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    {processing ? (
+                                        <>
+                                            <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
+                                            Saving Profile...
+                                        </>
+                                    ) : (
+                                        'Save & Continue to Shop'
+                                    )}
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </main>
+            </div>
         </>
     );
 }
@@ -337,8 +449,6 @@ function ShopeeAddressForm({
         });
     }, [zipCode, street, onChange, selectedProvince, selectedCity, selectedBarangay]);
 
-    // Load provinces on mount. Cities and barangays are loaded for the
-    // selected province/city once their option lists are ready.
     useEffect(() => {
         setProvinceLoading(true);
         setLocationError(null);
@@ -359,11 +469,11 @@ function ShopeeAddressForm({
                 if (controller.signal.aborted) return;
                 setProvinces(nextProvinces);
                 setLocationError(null);
-            } catch (error) {
+            } catch (err) {
                 if (!controller.signal.aborted) {
                     setLocationError(
-                        error instanceof Error
-                            ? error.message
+                        err instanceof Error
+                            ? err.message
                             : 'Failed to load location options.',
                     );
                 }
@@ -374,8 +484,6 @@ function ShopeeAddressForm({
         return () => controller.abort();
     }, []);
 
-    // Preselect saved province once its list loads (case-insensitive).
-    // Selecting a province triggers loading its cities via the provinceCode effect below.
     useEffect(() => {
         if (!initialProvince || provinceCode) return;
         const match = provinces.find(
@@ -391,7 +499,6 @@ function ShopeeAddressForm({
         }
     }, [provinces, initialProvince, provinceCode]);
 
-    // Load cities for the selected province (GET /api/locations/provinces/{code}/cities).
     useEffect(() => {
         if (!provinceCode) {
             setCities([]);
@@ -405,19 +512,15 @@ function ShopeeAddressForm({
         (async () => {
             try {
                 const nextCities = await fetchJson<LocationOption[]>(
-                    `${locationsApi}/provinces/${encodeURIComponent(
-                        provinceCode,
-                    )}/cities`,
+                    `${locationsApi}/provinces/${encodeURIComponent(provinceCode)}/cities`,
                     controller.signal,
                 );
                 if (controller.signal.aborted) return;
                 setCities(nextCities);
-            } catch (error) {
+            } catch (err) {
                 if (!controller.signal.aborted) {
                     setLocationError(
-                        error instanceof Error
-                            ? error.message
-                            : 'Failed to load cities.',
+                        err instanceof Error ? err.message : 'Failed to load cities.',
                     );
                 }
             }
@@ -425,7 +528,6 @@ function ShopeeAddressForm({
         return () => controller.abort();
     }, [provinceCode]);
 
-    // Preselect saved city once its list loads (case-insensitive).
     useEffect(() => {
         if (!initialCity || cityCode) return;
         const match = cities.find(
@@ -439,7 +541,6 @@ function ShopeeAddressForm({
         }
     }, [cities, initialCity, cityCode]);
 
-    // Load barangays for the selected city (GET /api/locations/cities/{code}/barangays).
     useEffect(() => {
         if (!cityCode) {
             setBarangays([]);
@@ -450,19 +551,15 @@ function ShopeeAddressForm({
         (async () => {
             try {
                 const nextBarangays = await fetchJson<LocationOption[]>(
-                    `${locationsApi}/cities/${encodeURIComponent(
-                        cityCode,
-                    )}/barangays`,
+                    `${locationsApi}/cities/${encodeURIComponent(cityCode)}/barangays`,
                     controller.signal,
                 );
                 if (controller.signal.aborted) return;
                 setBarangays(nextBarangays);
-            } catch (error) {
+            } catch (err) {
                 if (!controller.signal.aborted) {
                     setLocationError(
-                        error instanceof Error
-                            ? error.message
-                            : 'Failed to load barangays.',
+                        err instanceof Error ? err.message : 'Failed to load barangays.',
                     );
                 }
             }
@@ -470,7 +567,6 @@ function ShopeeAddressForm({
         return () => controller.abort();
     }, [cityCode]);
 
-    // Preselect saved barangay once its list loads (case-insensitive).
     useEffect(() => {
         if (!initialBarangay || barangayCode) return;
         const match = barangays.find(
@@ -479,9 +575,6 @@ function ShopeeAddressForm({
         if (match) setBarangayCode(match.code);
     }, [barangays, initialBarangay, barangayCode]);
 
-    // Auto-fill the postal code from the selected city (the locations API
-    // returns each city's zip code). Only fills in when the zip code is
-    // empty so a manually typed or pre-saved value is never clobbered.
     useEffect(() => {
         if (!cityCode) return;
         const match = cities.find((c) => c.code === cityCode);
@@ -489,22 +582,31 @@ function ShopeeAddressForm({
         setZipCode((current) => current || String(match.zip_code));
     }, [cityCode, cities]);
 
+    useEffect(() => {
+        notifyChange();
+    }, [notifyChange]);
+
     function handleZipChange(value: string) {
         setZipCode(value);
-        notifyChange();
     }
 
     function handleStreetChange(value: string) {
         setStreet(value);
-        notifyChange();
     }
 
     return (
-        <>
-            <div className="space-y-4">
-                <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="grid gap-2">
-                        <Label htmlFor="shopee-province">Province</Label>
+        <div className="space-y-4">
+            {/* Province & City */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                    <label
+                        htmlFor="shopee-province"
+                        className="mb-1.5 block text-[11px] font-bold tracking-[0.14em] text-neutral-500 uppercase"
+                    >
+                        Province
+                    </label>
+                    <div className="group flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5 transition-all focus-within:border-black focus-within:bg-white focus-within:ring-2 focus-within:ring-black/10">
+                        <MapPin className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
                         <select
                             id="shopee-province"
                             value={provinceCode}
@@ -524,9 +626,8 @@ function ShopeeAddressForm({
                                 setZipCode('');
                                 setCities([]);
                                 setBarangays([]);
-                                notifyChange();
                             }}
-                            className="border-input bg-background text-foreground h-10 w-full rounded-md border px-3 text-sm disabled:opacity-50"
+                            className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 focus:ring-0 focus:outline-none disabled:opacity-50 sm:text-sm"
                         >
                             <option value="">Select province</option>
                             {provinces.map((p) => (
@@ -535,10 +636,19 @@ function ShopeeAddressForm({
                                 </option>
                             ))}
                         </select>
-                        <InputError message={provinceError ?? undefined} />
                     </div>
-                    <div className="grid gap-2">
-                        <Label htmlFor="shopee-city">City / Municipality</Label>
+                    <InputError message={provinceError ?? undefined} className="mt-1 text-xs" />
+                </div>
+
+                <div>
+                    <label
+                        htmlFor="shopee-city"
+                        className="mb-1.5 block text-[11px] font-bold tracking-[0.14em] text-neutral-500 uppercase"
+                    >
+                        City / Municipality
+                    </label>
+                    <div className="group flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5 transition-all focus-within:border-black focus-within:bg-white focus-within:ring-2 focus-within:ring-black/10">
+                        <Building2 className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
                         <select
                             id="shopee-city"
                             value={cityCode}
@@ -553,9 +663,8 @@ function ShopeeAddressForm({
                                 setCityCode(selected.code);
                                 setBarangayCode('');
                                 setBarangays([]);
-                                notifyChange();
                             }}
-                            className="border-input bg-background text-foreground h-10 w-full rounded-md border px-3 text-sm disabled:opacity-50"
+                            className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 focus:ring-0 focus:outline-none disabled:opacity-50 sm:text-sm"
                         >
                             <option value="">Select city</option>
                             {cities.map((c) => (
@@ -564,12 +673,22 @@ function ShopeeAddressForm({
                                 </option>
                             ))}
                         </select>
-                        <InputError message={cityError ?? undefined} />
                     </div>
+                    <InputError message={cityError ?? undefined} className="mt-1 text-xs" />
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="grid gap-2">
-                        <Label htmlFor="shopee-barangay">Barangay</Label>
+            </div>
+
+            {/* Barangay & Zip Code */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                    <label
+                        htmlFor="shopee-barangay"
+                        className="mb-1.5 block text-[11px] font-bold tracking-[0.14em] text-neutral-500 uppercase"
+                    >
+                        Barangay
+                    </label>
+                    <div className="group flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5 transition-all focus-within:border-black focus-within:bg-white focus-within:ring-2 focus-within:ring-black/10">
+                        <Navigation className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
                         <select
                             id="shopee-barangay"
                             value={barangayCode}
@@ -582,9 +701,8 @@ function ShopeeAddressForm({
                                 );
                                 if (!selected) return;
                                 setBarangayCode(selected.code);
-                                notifyChange();
                             }}
-                            className="border-input bg-background text-foreground h-10 w-full rounded-md border px-3 text-sm disabled:opacity-50"
+                            className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 focus:ring-0 focus:outline-none disabled:opacity-50 sm:text-sm"
                         >
                             <option value="">Select barangay</option>
                             {barangays.map((b) => (
@@ -593,53 +711,72 @@ function ShopeeAddressForm({
                                 </option>
                             ))}
                         </select>
-                        <InputError message={barangayError ?? undefined} />
                     </div>
-                    <div className="grid gap-2">
-                        <Label htmlFor="shopee-zip">Zip Code</Label>
-                        <Input
+                    <InputError message={barangayError ?? undefined} className="mt-1 text-xs" />
+                </div>
+
+                <div>
+                    <label
+                        htmlFor="shopee-zip"
+                        className="mb-1.5 block text-[11px] font-bold tracking-[0.14em] text-neutral-500 uppercase"
+                    >
+                        Zip Code
+                    </label>
+                    <div className="group flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5 transition-all focus-within:border-black focus-within:bg-white focus-within:ring-2 focus-within:ring-black/10">
+                        <MapPin className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
+                        <input
                             id="shopee-zip"
                             value={zipCode}
                             disabled={disabled}
                             onChange={(event) => handleZipChange(event.target.value)}
                             placeholder="e.g. 6119"
-                            className="h-10 w-full"
+                            className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 placeholder:text-neutral-400 focus:ring-0 focus:outline-none sm:text-sm"
                         />
-                        <InputError message={zipCodeError ?? undefined} />
                     </div>
+                    <InputError message={zipCodeError ?? undefined} className="mt-1 text-xs" />
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="sm:col-span-2 grid gap-2">
-                        <Label htmlFor="shopee-street">Street / House / Unit</Label>
-                        <Input
-                            id="shopee-street"
-                            value={street}
-                            disabled={disabled}
-                            onChange={(event) => handleStreetChange(event.target.value)}
-                            placeholder="e.g. 123 J. Rizal St., Unit 5B"
-                            className="h-10 w-full"
-                        />
-                        <InputError message={streetError ?? undefined} />
-                    </div>
-                </div>
-                {provinceLoading && (
-                    <p className="text-muted-foreground text-xs">
-                        Loading location options…
-                    </p>
-                )}
-                {locationError && (
-                    <p role="alert" className="text-destructive text-xs">
-                        {locationError}
-                    </p>
-                )}
-                {error && (
-                    <p role="alert" className="text-destructive text-xs">{error}</p>
-                )}
-                <p className="text-muted-foreground text-xs">
-                    Pick your province, city, and barangay, then type your street. Your zip code fills in
-                    automatically from the selected city.
-                </p>
             </div>
-        </>
+
+            {/* Street / House / Unit */}
+            <div>
+                <label
+                    htmlFor="shopee-street"
+                    className="mb-1.5 block text-[11px] font-bold tracking-[0.14em] text-neutral-500 uppercase"
+                >
+                    Street / House / Unit
+                </label>
+                <div className="group flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5 transition-all focus-within:border-black focus-within:bg-white focus-within:ring-2 focus-within:ring-black/10">
+                    <Home className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-focus-within:text-black" />
+                    <input
+                        id="shopee-street"
+                        value={street}
+                        disabled={disabled}
+                        onChange={(event) => handleStreetChange(event.target.value)}
+                        placeholder="e.g. 123 J. Rizal St., Unit 5B"
+                        className="w-full border-0 bg-transparent p-0 text-base text-neutral-900 placeholder:text-neutral-400 focus:ring-0 focus:outline-none sm:text-sm"
+                    />
+                </div>
+                <InputError message={streetError ?? undefined} className="mt-1 text-xs" />
+            </div>
+
+            {provinceLoading && (
+                <p className="text-xs text-neutral-500">
+                    Loading location options…
+                </p>
+            )}
+            {locationError && (
+                <p role="alert" className="text-xs font-medium text-red-600">
+                    {locationError}
+                </p>
+            )}
+            {error && (
+                <p role="alert" className="text-xs font-medium text-red-600">
+                    {error}
+                </p>
+            )}
+            <p className="text-[11px] leading-relaxed text-neutral-500">
+                Select your province, city, and barangay, then enter your street address. Your zip code fills automatically from your city.
+            </p>
+        </div>
     );
 }
