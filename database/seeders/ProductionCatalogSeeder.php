@@ -9,7 +9,6 @@ use App\Models\ProductVariant;
 use App\Models\SizeCategory;
 use App\Models\Stock;
 use App\Models\Role;
-use App\Services\ImageService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -104,8 +103,8 @@ class ProductionCatalogSeeder extends Seeder
             $sizeStocks = $this->normalizeSizeStocks($shoe['size_stocks']);
             $totalStock = array_sum($sizeStocks);
 
-            $imageService = app(ImageService::class);
-            $imagePath = $imageService->placeholderAvif($shoe['name']);
+            $slug = Str::slug($shoe['name']);
+            $imagePath = "images/products/{$slug}-1.avif";
 
             $variant = ProductVariant::updateOrCreate(
                 ['sku' => $shoe['sku']],
@@ -194,6 +193,16 @@ class ProductionCatalogSeeder extends Seeder
                     '9.5' => 3, '10' => 2, '10.5' => 1, '11' => 1, '12' => 1,
                 ],
                 'description' => 'Classic everyday sneaker',
+                'images' => [
+                    'images/products/air-force-1-07-1.avif',
+                    'images/products/air-force-1-07-2.avif',
+                    'images/products/air-force-1-07-3.avif',
+                    'images/products/air-force-1-07-4.avif',
+                    'images/products/air-force-1-07-5.avif',
+                    'images/products/air-force-1-07-6.avif',
+                    'images/products/air-force-1-07-7.avif',
+                    'images/products/air-force-1-07-8.avif',
+                ],
             ],
             // Asics - Gel Pulse Runner - Total Stock: 12
             [
@@ -209,6 +218,12 @@ class ProductionCatalogSeeder extends Seeder
                     '9.5' => 1, '10' => 2, '10.5' => 1, '11' => 1, '12' => 0,
                 ],
                 'description' => 'Supportive shoe for daily training',
+                'images' => [
+                    'images/products/gel-pulse-runner-1.avif',
+                    'images/products/gel-pulse-runner-2.avif',
+                    'images/products/gel-pulse-runner-3.avif',
+                    'images/products/gel-pulse-runner-4.avif',
+                ],
             ],
             // New Balance - Made in USA 990v6 - Total Stock: 15
             [
@@ -224,6 +239,11 @@ class ProductionCatalogSeeder extends Seeder
                     '9.5' => 2, '10' => 2, '10.5' => 2, '11' => 1, '12' => 1,
                 ],
                 'description' => 'Premium lifestyle running shoe',
+                'images' => [
+                    'images/products/made-in-usa-990v6-1.avif',
+                    'images/products/made-in-usa-990v6-2.avif',
+                    'images/products/made-in-usa-990v6-3.avif',
+                ],
             ],
             // Puma - Palermo Leather - Total Stock: 42
             [
@@ -239,6 +259,12 @@ class ProductionCatalogSeeder extends Seeder
                     '9.5' => 5, '10' => 5, '10.5' => 4, '11' => 3, '12' => 2,
                 ],
                 'description' => 'Leather terrace sneaker with gum sole',
+                'images' => [
+                    'images/products/puma-palermo-leather-1.avif',
+                    'images/products/puma-palermo-leather-2.avif',
+                    'images/products/puma-palermo-leather-3.avif',
+                    'images/products/puma-palermo-leather-4.avif',
+                ],
             ],
             // Adidas - Ultraboost Light - Total Stock: 8
             [
@@ -254,6 +280,15 @@ class ProductionCatalogSeeder extends Seeder
                     '9.5' => 1, '10' => 1, '10.5' => 0, '11' => 1, '12' => 0,
                 ],
                 'description' => 'Lightweight running shoe',
+                'images' => [
+                    'images/products/ultraboost-light-1.avif',
+                    'images/products/ultraboost-light-2.avif',
+                    'images/products/ultraboost-light-3.avif',
+                    'images/products/ultraboost-light-4.avif',
+                    'images/products/ultraboost-light-5.avif',
+                    'images/products/ultraboost-light-6.avif',
+                    'images/products/ultraboost-light-7.avif',
+                ],
             ],
         ];
     }
