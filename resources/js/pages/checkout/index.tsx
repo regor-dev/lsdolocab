@@ -24,7 +24,6 @@ import {
     Store,
     Trash2,
     Truck,
-    Wallet,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -58,7 +57,7 @@ interface DeliveryAddress {
     city: string;
     postal_code: string;
     country: string;
-    payment_method?: 'counter' | 'cod' | 'gcash' | null;
+    payment_method?: 'counter' | 'cod' | null;
     payment_reference?: string | null;
 }
 
@@ -70,8 +69,7 @@ interface CheckoutForm {
     city: string;
     postal_code: string;
     country: string;
-    payment_method: 'counter' | 'cod' | 'gcash';
-    payment_reference: string;
+    payment_method: 'counter' | 'cod';
 }
 
 interface CheckoutProps {
@@ -497,19 +495,12 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
     const auth = page.props.auth;
     const user = auth?.user;
     const address = deliveryAddress ?? ({} as DeliveryAddress);
-    // Stored address may arrive as raw JSON (e.g. billing_address saved as
-    // {"street":..., "barangay":..., "city":..., "province":..., ...}). Parse
-    // it safely so the delivery form can prefill Province, City, Barangay
-    // and Street from the stored record.
+
     const storedAddress = useMemo(
         () => (deliveryAddress ? parseStoredAddress(deliveryAddress) : null),
         [deliveryAddress],
     );
 
-    // The profile address (deliveryAddress.address) may itself be raw JSON,
-    // e.g. {"street":"...","barangay":"...","city":"...","province":"...","country":"..."}.
-    // Parse it safely so the "Street address / Barangay" input pre-fills from
-    // the stored customer profile instead of exposing raw JSON or staying blank.
     const profileAddress = useMemo(() => parseStoredAddress(address.address), [address.address]);
 
     const productsById = useMemo(() => new Map((Array.isArray(products) ? products : []).map((product) => [product.id, product])), [products]);
@@ -520,7 +511,8 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
     const [checkoutErrors, setCheckoutErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
     const [checkoutData, setCheckoutData] = useState<CheckoutForm>(() => {
-        const defaultPaymentMethod = user?.payment_method === 'cod' ? 'cod' : 'counter';
+        const savedMethod = address.payment_method ?? user?.payment_method;
+        const defaultPaymentMethod: 'counter' | 'cod' = savedMethod === 'counter' ? 'counter' : 'cod';
         return {
             name: address.name ?? user?.billing_name ?? user?.name ?? '',
             phone: address.phone ?? user?.cellphone_number ?? '',
@@ -529,8 +521,7 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
             city: storedAddress?.city ?? address.city ?? '',
             postal_code: storedAddress?.postal_code ?? address.postal_code ?? '',
             country: storedAddress?.country ?? address.country ?? 'Philippines',
-            payment_method: address.payment_method ?? defaultPaymentMethod,
-            payment_reference: address.payment_reference ?? '',
+            payment_method: defaultPaymentMethod,
         };
     });
     const searchParams = useMemo(() => {
@@ -587,18 +578,10 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
             console.error('Unable to save the shopping cart in this browser.', error);
         }
 
-        // Keep the shared header cart count in sync with cart changes made
-        // on this page (the navigation shell re-reads localStorage on this
-        // event).
         window.dispatchEvent(new Event('storefront-cart-updated'));
     }, [cart, user?.id]);
 
     useEffect(() => {
-        // In buy-now mode the bag lives in lsdolocab.buy_now, but the shared
-        // header cart count reads lsdolocab.customer-cart[-${userId}]. Mirror
-        // the buy-now item into cart storage so the navigation never shows
-        // "Cart (0)" while items are in the bag, and notify the header shell
-        // to recount from storage.
         if (!buyNowMode || !buyNowItem) {
             return;
         }
@@ -633,12 +616,6 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
     }, [buyNowMode, buyNowItem, user?.id]);
 
     useEffect(() => {
-        // Keep the checkout bag in step with the shared cart storage the top
-        // header reads its "Cart (n)" badge from. When another tab or window
-        // changes that storage, re-read it here so the badge can never show
-        // "Cart (0)" while the checkout bag holds items, and never overstate
-        // an emptied bag. Local mutations already write storage and dispatch
-        // 'storefront-cart-updated', which the header shell recounts on.
         const refreshCart = () => {
             setCart(readCart(user?.id ?? null));
         };
@@ -653,10 +630,6 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
     }, [cartLines]);
 
     useEffect(() => {
-        // Backfill the postal code from the city lookup when the saved
-        // profile address never captured one (e.g. "Victorias" -> "6119"),
-        // and re-apply when the city is changed or populated during editing.
-        // Never override a postal code the user already has.
         if (!checkoutData.city || checkoutData.postal_code) {
             return;
         }
@@ -751,7 +724,7 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
                     country: checkoutData.country,
                 },
                 payment_method: checkoutData.payment_method,
-                payment_reference: checkoutData.payment_reference.trim() || null,
+                payment_reference: null,
             },
             {
                 preserveScroll: true,
@@ -763,8 +736,6 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
                 onSuccess: () => {
                     if (buyNowMode) {
                         clearBuyNowItem();
-                        // Remove the buy-now item mirrored into cart storage
-                        // so the header cart count reflects the real cart.
                         const cartKey = cartStorageKey(user?.id ?? null);
                         try {
                             const stored = window.localStorage.getItem(cartKey);
@@ -795,38 +766,36 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
                         }
                         window.dispatchEvent(new Event('storefront-cart-updated'));
                     } else {
-                                            const normalizeSize = (s: string): string =>
-                                                s.trim().replace(/^us\s*/i, '').toUpperCase();
-                                            const purchased = new Set(
-                                                orderLines.map((entry) => `${entry.product!.id}|${normalizeSize(entry.size)}`),
-                                            );
-                                            // Update React state
-                                            setCart((current) =>
-                                                current.filter((entry) => !purchased.has(`${entry.product_id}|${normalizeSize(entry.size)}`)),
-                                            );
-                                            // Persist to localStorage so the header badge updates immediately on redirect
-                                            if (typeof window !== 'undefined') {
-                                                const cartKey = cartStorageKey(user?.id ?? null);
-                                                try {
-                                                    const stored = window.localStorage.getItem(cartKey);
-                                                    const current = stored ? JSON.parse(stored) : [];
-                                                    if (Array.isArray(current)) {
-                                                        window.localStorage.setItem(
-                                                            cartKey,
-                                                            JSON.stringify(
-                                                                current.filter(
-                                                                    (entry: { product_id?: unknown; size?: unknown }) =>
-                                                                        !purchased.has(`${entry.product_id}|${normalizeSize(String(entry.size ?? ''))}`),
-                                                                ),
-                                                            ),
-                                                        );
-                                                    }
-                                                } catch (error) {
-                                                    console.error('Unable to clear purchased items from cart storage.', error);
-                                                }
-                                                window.dispatchEvent(new Event('storefront-cart-updated'));
-                                            }
-                                        }
+                        const normalizeSize = (s: string): string =>
+                            s.trim().replace(/^us\s*/i, '').toUpperCase();
+                        const purchased = new Set(
+                            orderLines.map((entry) => `${entry.product!.id}|${normalizeSize(entry.size)}`),
+                        );
+                        setCart((current) =>
+                            current.filter((entry) => !purchased.has(`${entry.product_id}|${normalizeSize(entry.size)}`)),
+                        );
+                        if (typeof window !== 'undefined') {
+                            const cartKey = cartStorageKey(user?.id ?? null);
+                            try {
+                                const stored = window.localStorage.getItem(cartKey);
+                                const current = stored ? JSON.parse(stored) : [];
+                                if (Array.isArray(current)) {
+                                    window.localStorage.setItem(
+                                        cartKey,
+                                        JSON.stringify(
+                                            current.filter(
+                                                (entry: { product_id?: unknown; size?: unknown }) =>
+                                                    !purchased.has(`${entry.product_id}|${normalizeSize(String(entry.size ?? ''))}`),
+                                            ),
+                                        ),
+                                    );
+                                }
+                            } catch (error) {
+                                console.error('Unable to clear purchased items from cart storage.', error);
+                            }
+                            window.dispatchEvent(new Event('storefront-cart-updated'));
+                        }
+                    }
                     setSelectedIds(new Set());
                     setCheckoutError(null);
                     setCheckoutErrors({});
@@ -916,22 +885,22 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
                                     <h2 className="text-lg font-semibold tracking-tight">Delivery address</h2>
                                 </div>
 
-                            <DeliveryAddressCard
-                                email={user?.email ?? ''}
-                                values={{
-                                    name: checkoutData.name,
-                                    phone: checkoutData.phone,
-                                    address: checkoutData.address,
-                                    barangay: checkoutData.barangay,
-                                    city: checkoutData.city,
-                                    postal_code: checkoutData.postal_code,
-                                    country: checkoutData.country,
-                                }}
-                                onChange={(patch) =>
-                                    setCheckoutData((current) => ({ ...current, ...patch }))
-                                }
-                                errors={checkoutErrors}
-                            />
+                                <DeliveryAddressCard
+                                    email={user?.email ?? ''}
+                                    values={{
+                                        name: checkoutData.name,
+                                        phone: checkoutData.phone,
+                                        address: checkoutData.address,
+                                        barangay: checkoutData.barangay,
+                                        city: checkoutData.city,
+                                        postal_code: checkoutData.postal_code,
+                                        country: checkoutData.country,
+                                    }}
+                                    onChange={(patch) =>
+                                        setCheckoutData((current) => ({ ...current, ...patch }))
+                                    }
+                                    errors={checkoutErrors}
+                                />
                             </section>
 
                             <Separator />
@@ -949,18 +918,11 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
                                         setCheckoutData((current) => ({
                                             ...current,
                                             payment_method: value as CheckoutForm['payment_method'],
-                                            payment_reference: value !== 'gcash' ? '' : current.payment_reference,
                                         }))
                                     }
-                                    className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+                                    className="grid grid-cols-1 gap-3 sm:grid-cols-2"
                                 >
                                     {[
-                                        {
-                                            value: 'gcash',
-                                            label: 'GCash',
-                                            description: 'Pay via GCash mobile wallet',
-                                            icon: <Wallet className="size-5 shrink-0" />,
-                                        },
                                         {
                                             value: 'cod',
                                             label: 'Cash on Delivery',
@@ -990,28 +952,6 @@ export default function Checkout({ products = [], deliveryAddress }: CheckoutPro
                                         </Label>
                                     ))}
                                 </RadioGroup>
-
-                                {checkoutData.payment_method === 'gcash' && (
-                                    <div className="space-y-1.5 mt-4">
-                                        <Label htmlFor="checkout-gcash-reference" className="text-xs font-medium">
-                                            GCash reference number
-                                        </Label>
-                                        <Input
-                                            id="checkout-gcash-reference"
-                                            autoComplete="off"
-                                            placeholder="e.g. GCASH-REF-123456"
-                                            className="h-11 rounded-lg"
-                                            value={checkoutData.payment_reference}
-                                            onChange={(event) =>
-                                                setCheckoutData((current) => ({
-                                                    ...current,
-                                                    payment_reference: event.target.value,
-                                                }))
-                                            }
-                                        />
-                                        {fieldError('payment_reference')}
-                                    </div>
-                                )}
 
                                 {fieldError('payment_method')}
                             </section>
