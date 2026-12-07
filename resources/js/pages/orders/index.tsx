@@ -113,6 +113,13 @@ const statusOptions = [
 
 type StatusFilter = (typeof statusOptions)[number]['value'];
 
+function formatPHP(amount: number | string | null | undefined): string {
+    return `₱${Number(amount ?? 0).toLocaleString('en-PH', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+}
+
 export default function OrdersIndex({
     orders,
     orderLogs,
@@ -321,7 +328,7 @@ export default function OrdersIndex({
                                                     .join(', ') || '—'}
                                             </TableCell>
                                             <TableCell className="text-right font-medium">
-                                                ${Number(o.total ?? 0).toFixed(2)}
+                                                {formatPHP(o.total)}
                                             </TableCell>
                                             <TableCell>
                                                 <Badge
@@ -525,7 +532,7 @@ export default function OrdersIndex({
                                 <div>
                                     <Label className="text-xs text-muted-foreground">Total</Label>
                                     <p className="font-medium">
-                                        ${Number(viewingOrder.total ?? 0).toFixed(2)}
+                                        {formatPHP(viewingOrder.total)}
                                     </p>
                                 </div>
                                 <div>
@@ -551,8 +558,7 @@ export default function OrdersIndex({
                                                     {item.product?.name ?? 'Unknown Product'}
                                                 </span>
                                                 <span className="text-muted-foreground">
-                                                    x{item.quantity} · $
-                                                    {Number(item.sub_total ?? 0).toFixed(2)}
+                                                    x{item.quantity} · {formatPHP(item.sub_total)}
                                                 </span>
                                             </div>
                                         )
