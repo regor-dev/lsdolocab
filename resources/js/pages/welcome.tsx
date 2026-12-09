@@ -189,13 +189,12 @@ export default function Welcome({
                 <header className="sticky top-0 z-50 border-b border-white/10 bg-black/95 backdrop-blur">
                     <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
                         {/* LS DOLOCAB LOGO */}
-                        <Link href="/" className="flex items-center gap-3">
-                            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white">
-                                <AppLogoIcon className="h-5 w-5" />
-                            </div>
-
-                            <span className="text-xl font-bold tracking-[0.15em] text-gray-300">Dolocab</span>
-                        </Link>
+<Link href="/" className="flex items-center gap-2.5">
+    <AppLogoIcon className="size-9 ring-1 ring-white/20" />
+    <span className="text-xl font-bold tracking-[0.15em] text-gray-300">
+        Dolocab
+    </span>
+</Link>
 
                         {/* Desktop Navigation */}
                         <nav className="hidden items-center gap-8 text-sm font-medium md:flex">
@@ -988,7 +987,7 @@ export default function Welcome({
                     <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-6 py-10 text-center md:flex-row md:text-left">
                         {/* FOOTER LOGO */}
                         <Link href="/" className="flex items-center gap-3">
-                            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white">
+                            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white">
                                 <AppLogoIcon className="h-5 w-5" />
                             </div>
 

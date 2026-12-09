@@ -53,9 +53,12 @@ export default function Dashboard({ userName, canManage, overview, inventory, re
                         <div className="relative z-10 flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
                             <div>
                                 <div className="mb-5 flex items-center gap-3">
-                                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white">
-                                        <AppLogoIcon className="h-5 w-5" />
-                                    </div>
+                                    <div className="flex items-center gap-3">
+    <AppLogoIcon className="size-9 ring-1 ring-white/20" />
+    <span className="text-sm font-bold tracking-[0.2em] text-gray-400">
+        Dolocab
+    </span>
+</div>
                                     <span className="text-sm font-bold tracking-[0.2em] text-gray-400">Dolocab</span>
                                 </div>
                                 <Eyebrow>Store Management</Eyebrow>

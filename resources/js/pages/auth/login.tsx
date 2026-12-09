@@ -6,6 +6,7 @@ import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import AppLogoIcon from '@/components/app-logo-icon';
 
 type LoginForm = {
     email: string;
@@ -48,8 +49,8 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                 {/* Top Navigation Bar */}
                 <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-5 sm:px-8 sm:py-7">
                     <Link href="/" className="group flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-black tracking-tight text-black shadow-md transition-transform group-hover:scale-105">
-                            LS
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-sm font-black tracking-tight text-black shadow-md transition-transform group-hover:scale-105">
+                            <AppLogoIcon className="h-full w-full object-contain" />
                         </div>
                         <span className="text-lg font-extrabold tracking-[0.2em] text-white uppercase sm:text-xl">
                             Dolocab
@@ -128,8 +129,8 @@ export default function Login({ status, canResetPassword }: LoginProps) {
 
                             {/* Centered Header */}
                             <div className="flex flex-col items-center text-center">
-                                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-black text-base font-black tracking-tight text-white shadow-md">
-                                    LS
+                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-black text-base font-black tracking-tight text-white shadow-md">
+                                    <AppLogoIcon className="h-full w-full object-contain" />
                                 </div>
                                 <h2 className="mt-4 text-2xl font-extrabold tracking-tight text-neutral-950 sm:text-3xl">
                                     Welcome Back

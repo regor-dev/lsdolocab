@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { cn } from '@/lib/utils';
 import { Settings, ShoppingCart } from 'lucide-react';
+import AppLogoIcon from '@/components/app-logo-icon';
 
 interface StorefrontHeaderProps {
     cartCount: number;
@@ -21,8 +22,8 @@ export default function StorefrontHeader({
                     className="flex items-center gap-3"
                     aria-label="LS Dolocab home"
                 >
-                    <span className="bg-white text-black flex size-9 items-center justify-center rounded-lg text-sm font-black">
-                        LS
+                    <span className="bg-white text-black flex size-9 items-center justify-center rounded-full text-sm font-black">
+                        <AppLogoIcon className="h-full w-full object-contain" />
                     </span>
                     <span className="font-bold tracking-tight">Dolocab</span>
                 </Link>

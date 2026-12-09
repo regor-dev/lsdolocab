@@ -11,6 +11,7 @@ import { type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
 import { Settings, ShoppingCart, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import AppLogoIcon from '@/components/app-logo-icon';
 
 import { getTotalCartCount } from '@/lib/storefrontCart';
 
@@ -35,8 +36,8 @@ export default function CustomerHeaderLayout({ children }: { children: React.Rea
             <header className="bg-background/95 sticky top-0 z-40 border-b backdrop-blur">
                 <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 sm:px-6 lg:px-10">
                     <Link href={route('shop')} className="flex items-center gap-3" aria-label="LS Dolocab shop home">
-                        <span className="bg-foreground text-background flex size-9 items-center justify-center rounded-lg text-sm font-black">
-                            LS
+                        <span className="bg-foreground text-background flex size-9 items-center justify-center rounded-full text-sm font-black">
+                            <AppLogoIcon className="h-full w-full object-contain" />
                         </span>
                         <span className="font-bold tracking-tight">Dolocab</span>
                     </Link>
