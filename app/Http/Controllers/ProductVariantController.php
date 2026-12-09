@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Http\Requests\ProductVariant\SaveProductVariantRequest;
 use App\Models\ProductVariant;
 use App\Services\CrudResourceService;
 use App\Services\ProductVariantService;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Validation\Rule;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class ProductVariantController extends CrudResourceController
 {
@@ -70,7 +71,7 @@ class ProductVariantController extends CrudResourceController
         return $this->productVariantService->getCategoryOptions();
     }
 
-    public function variantOptions(Request $request): \Illuminate\Http\JsonResponse
+    public function variantOptions(Request $request): JsonResponse
     {
         $q = $request->string('q')->trim()->toString();
 
@@ -81,18 +82,7 @@ class ProductVariantController extends CrudResourceController
 
     protected function validationRules(?Model $record): array
     {
-        $uniqueSku = Rule::unique('product_variants', 'sku');
-        if ($record !== null) {
-            $uniqueSku->ignore($record->getKey());
-        }
-
-        return [
-            'category_id' => ['required', 'integer', 'exists:size_categories,id'],
-            'color' => ['required', 'string', 'max:100'],
-            'size' => ['required', 'string', 'max:50'],
-            'sku' => ['required', 'string', 'max:100', $uniqueSku],
-            'price' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
-        ];
+        return (new SaveProductVariantRequest($record))->rules();
     }
 
     protected function searchableColumns(): array

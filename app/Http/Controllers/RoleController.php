@@ -2,14 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Role\RoleIndexRequest;
+use App\Http\Requests\Role\SaveRoleRequest;
 use App\Models\Role;
 use App\Services\CrudResourceService;
 use App\Services\RoleService;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Validation\Rule;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -74,22 +74,7 @@ class RoleController extends CrudResourceController
 
     protected function validationRules(?Model $record): array
     {
-        $uniqueName = Rule::unique('roles', 'name');
-        if ($record !== null) {
-            $uniqueName->ignore($record->getKey());
-        }
-
-        $rules = [
-            'role_name' => ['required', 'string', 'max:255', $uniqueName],
-            'permissions' => ['sometimes', 'array'],
-            'permissions.*' => ['string', 'exists:permissions,name'],
-        ];
-
-        if ($record !== null && in_array($record->name, Role::NAMES, true)) {
-            $rules['role_name'][] = Rule::in(Role::NAMES);
-        }
-
-        return $rules;
+        return (new SaveRoleRequest($record))->rules();
     }
 
     protected function searchableColumns(): array
@@ -105,6 +90,7 @@ class RoleController extends CrudResourceController
     protected function afterSave(Model $record, ?Model $previous): void
     {
         if (request()->has('permissions')) {
+            /** @var Role $record */
             $permissions = request()->input('permissions', []);
             $this->roleService->syncPermissions($record, is_array($permissions) ? $permissions : []);
         }
@@ -112,6 +98,7 @@ class RoleController extends CrudResourceController
 
     public function destroy(string $id): RedirectResponse
     {
+        /** @var Role $record */
         $record = $this->findRecord($id);
 
         if (in_array($record->name, Role::NAMES, true)) {
@@ -123,7 +110,8 @@ class RoleController extends CrudResourceController
 
     public function index(Request $request): InertiaResponse|RedirectResponse
     {
-        $filters = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $filters = app(RoleIndexRequest::class)->validated();
+
         $records = Role::query()
             ->withCount(['permissions', 'users'])
             ->when($filters['search'] ?? null, fn ($q, $s) => $q->where('name', 'like', "%{$s}%"))

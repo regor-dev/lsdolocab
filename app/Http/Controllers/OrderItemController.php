@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\OrderItem\SaveOrderItemRequest;
 use App\Models\OrderItem;
 use App\Services\CrudResourceService;
 use App\Services\OrderItemService;
@@ -62,11 +63,7 @@ class OrderItemController extends CrudResourceController
 
     protected function validationRules(?Model $record): array
     {
-        return [
-            'order_id' => ['required', 'integer', 'exists:orders,id'],
-            'product_id' => ['required', 'integer', 'exists:products,id'],
-            'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
-        ];
+        return (new SaveOrderItemRequest())->rules();
     }
 
     protected function prepareAttributes(array $data, ?Model $record): array

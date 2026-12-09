@@ -2,22 +2,26 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Order;
-use App\Models\OrderLog;
 use App\Actions\UpdateOrderStatusAction;
 use App\Dtos\UpdateOrderStatusData;
+use App\Http\Requests\Order\CustomerOrderHistoryRequest;
+use App\Http\Requests\Order\OrderIndexRequest;
+use App\Http\Requests\Order\UpdateOrderRequest;
 use App\Http\Requests\Order\UpdateOrderStatusRequest;
+use App\Models\Order;
+use App\Models\OrderLog;
 use App\Services\CheckoutService;
 use App\Services\CrudResourceService;
 use App\Services\OrderService;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
-use Illuminate\Validation\Rule;
 
 class OrderController extends CrudResourceController
 {
@@ -128,14 +132,11 @@ class OrderController extends CrudResourceController
         return ['order_number', 'customer_name', 'customer_email', 'payment_reference'];
     }
 
-    public function customerHistory(Request $request): Response
+    public function customerHistory(CustomerOrderHistoryRequest $request): Response
     {
-        $validated = $request->validate([
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
-            'status'   => ['nullable', 'string', 'max:20', Rule::in(['pending', 'processing', 'completed', 'cancelled'])],
-            'page'     => ['nullable', 'integer', 'min:1'],
-        ]);
+        $validated = $request->validated();
 
+        /** @var LengthAwarePaginator<int, Order> $orders */
         $orders = $this->checkoutService->customerOrderHistory($request->user(), [
             'per_page' => $validated['per_page'] ?? 15,
             'status'   => $validated['status'] ?? null,
@@ -155,7 +156,7 @@ class OrderController extends CrudResourceController
 
     public function cancel(Request $request, Order $order): RedirectResponse
     {
-        if ($order->user_id !== $request->user()->id) {
+        if ($order->user_id !== $request->user()?->id) {
             abort(403);
         }
 
@@ -174,10 +175,7 @@ class OrderController extends CrudResourceController
     {
         Gate::authorize('viewAny', Order::class);
 
-        $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', 'string', 'max:20'],
-        ]);
+        $filters = app(OrderIndexRequest::class)->validated();
 
         $query = Order::with([
             'user:id,name,email',
@@ -247,6 +245,7 @@ class OrderController extends CrudResourceController
 
     public function staffShow(string $id): Response
     {
+        /** @var Order $order */
         $order = $this->findRecord($id);
         Gate::authorize('view', $order);
 
@@ -257,22 +256,26 @@ class OrderController extends CrudResourceController
 
     public function show(string $id): Response|RedirectResponse
     {
+        /** @var Order $order */
         $order = $this->findRecord($id);
         Gate::authorize('view', $order);
 
-        return $this->page('show', ['record' => $order]);
+        return Inertia::render('orders/show', [
+            'record' => $order,
+        ]);
     }
 
     public function updateStatus(UpdateOrderStatusRequest $request, Order $order): RedirectResponse
     {
         Gate::authorize('updateStatus', $order);
 
-        $data = new UpdateOrderStatusData($request->validated('status'));
+        $status = (string) $request->validated('status');
+        $data = new UpdateOrderStatusData($status);
         $this->updateOrderStatusAction->execute($order, $data);
 
         Cache::forget('storefront_products');
 
-        return back()->with('success', "Order status updated to {$request->validated('status')}.");
+        return back()->with('success', "Order status updated to {$status}.");
     }
 
     public function update(Request $request, string $id): RedirectResponse
@@ -280,12 +283,7 @@ class OrderController extends CrudResourceController
         $order = Order::findOrFail($id);
         Gate::authorize('update', $order);
 
-        $validated = $request->validate([
-            'order_number' => ['required', 'string', 'max:255'],
-            'customer_name' => ['required', 'string', 'max:255'],
-            'customer_email' => ['nullable', 'email', 'max:255'],
-            'status' => ['required', 'in:pending,processing,completed,cancelled'],
-        ]);
+        $validated = app(UpdateOrderRequest::class)->validated();
 
         $previousStatus = strtolower((string) $order->status);
         $newStatus = strtolower($validated['status']);
@@ -312,6 +310,7 @@ class OrderController extends CrudResourceController
 
     public function destroy(string $id): RedirectResponse
     {
+        /** @var Order $order */
         $order = $this->findRecord($id);
         Gate::authorize('delete', $order);
 

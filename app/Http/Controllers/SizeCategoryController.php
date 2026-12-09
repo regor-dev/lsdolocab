@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\SizeCategory\SaveSizeCategoryRequest;
 use App\Models\SizeCategory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Validation\Rule;
 
 class SizeCategoryController extends CrudResourceController
 {
@@ -35,14 +35,7 @@ class SizeCategoryController extends CrudResourceController
 
     protected function validationRules(?Model $record): array
     {
-        $uniqueName = Rule::unique('size_categories', 'category_name');
-        if ($record !== null) {
-            $uniqueName->ignore($record->getKey());
-        }
-
-        return [
-            'category_name' => ['required', 'string', 'max:255', $uniqueName],
-        ];
+        return (new SaveSizeCategoryRequest($record))->rules();
     }
 
     protected function searchableColumns(): array

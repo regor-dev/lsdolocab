@@ -2,24 +2,26 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Product;
+use App\Models\User;
+use Inertia\Inertia;
 use App\Models\Stock;
-use App\Models\StockMovement;
+use Inertia\Response;
+use App\Models\Product;
 use App\Models\StockLog;
 use App\Models\MovementType;
-use App\Services\CrudResourceService;
-use App\Services\StockService;
-use App\Actions\ApproveStockMovementAction;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
-use Illuminate\Support\Facades\Schema;
+use App\Models\StockMovement;
+use App\Services\StockService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
+use App\Services\CrudResourceService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
-use Inertia\Inertia;
-use Inertia\Response;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\Eloquent\Model;
+use App\Actions\ApproveStockMovementAction;
+use App\Http\Requests\Stock\StoreStockRequest;
+use App\Http\Requests\Stock\UpdateStockRequest;
 
 class StockController extends CrudResourceController
 {
@@ -85,16 +87,9 @@ class StockController extends CrudResourceController
 
     protected function validationRules(?Model $record): array
     {
-        $productRule = Rule::unique('stocks', 'product_id');
-        if ($record !== null) {
-            $productRule->ignore($record->getKey());
-        }
+        $request = $record ? new UpdateStockRequest() : new StoreStockRequest();
 
-        return [
-            'product_id' => ['required', 'integer', 'exists:products,id', $productRule],
-            'quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
-            'status' => ['required', Rule::in(['in_stock', 'low_stock', 'out_of_stock'])],
-        ];
+        return $request->rules();
     }
 
     protected function searchableColumns(): array
@@ -108,16 +103,16 @@ class StockController extends CrudResourceController
             ->latest('updated_at')
             ->paginate(10, ['*'], 'stocks_page');
 
-        $stocks->getCollection()->transform(function ($stock) {
+        $stocks->getCollection()->transform(function (Stock $stock) {
             $product = $stock->product;
             $size = $product?->variant?->size ?? 'N/A';
             $size = $size !== 'N/A' ? $this->normalizeSizeKey($size) : $size;
             $sizeStocks = $this->normalizeSizeStocks($product?->size_stocks);
-            if (empty($sizeStocks)) {
+            if ($sizeStocks === []) {
                 $sizeStocks = [$size => (int) ($stock->quantity ?? 0)];
             }
-            $stock->size_stocks = $sizeStocks;
-            $stock->size = $size;
+            $stock->setAttribute('size_stocks', $sizeStocks);
+            $stock->setAttribute('size', $size);
 
             return $stock;
         });
@@ -128,14 +123,13 @@ class StockController extends CrudResourceController
             'user:id,name',
             'stockLogs.user:id,name',
         ])
-            // Approval queue is Stock-In only: exclude any legacy outbound/negative rows.
             ->where('quantity_change', '>', 0)
             ->whereHas('movementType', fn ($q) => $q->where('movement_status', 'stock in'))
             ->latest()
             ->paginate(10, ['*'], 'movements_page');
 
-        $movements->getCollection()->transform(function ($movement) {
-            $movement->size = $movement->size ?? null;
+        $movements->getCollection()->transform(function (StockMovement $movement) {
+            $movement->setAttribute('size', $movement->size ?? null);
 
             return $movement;
         });
@@ -146,7 +140,7 @@ class StockController extends CrudResourceController
             ->select(['id', 'brand_id', 'product_var_id', 'name', 'size_stocks'])
             ->orderBy('name')
             ->get()
-            ->map(fn ($product) => [
+            ->map(fn (Product $product) => [
                 'id'           => $product->id,
                 'name'         => $product->name,
                 'brand_name'   => $product->brand?->brand_name ?? 'Unbranded',
@@ -159,30 +153,26 @@ class StockController extends CrudResourceController
                 'size_stocks'  => $this->normalizeSizeStocks($product->size_stocks),
             ]);
 
+        /** @var User|null $user */
+        $user = $request->user();
+
         return Inertia::render('stocks/index', [
             'stocks'        => $stocks,
             'movements'     => $movements,
             'products'      => $products,
             'productStocks' => $productStocks,
-            'isStaff'       => $request->user()?->hasRole('Staff') && ! $request->user()?->hasRole('Admin'),
+            'isStaff'       => ($user?->hasRole('Staff') ?? false) && ! ($user?->hasRole('Admin') ?? false),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'product_id' => ['required', 'exists:products,id'],
-            'quantity'   => ['required', 'integer', 'min:0'],
-            'size'       => ['nullable', 'string', 'max:50'],
-            'size_stocks' => ['nullable', 'array'],
-            'size_stocks.*' => ['integer', 'min:0'],
-        ]);
+        $validated = app(StoreStockRequest::class)->validated();
 
         DB::transaction(function () use ($validated) {
             $this->adjustStock((int) $validated['product_id'], $validated);
         });
 
-        // Flush cache so customer storefront & dashboard see updated quantities immediately
         Cache::flush();
 
         return redirect()->route('stocks.index')->with('success', 'Stock record saved.');
@@ -190,24 +180,13 @@ class StockController extends CrudResourceController
 
     public function update(Request $request, string $id): RedirectResponse
     {
-        $validated = $request->validate([
-            'quantity'    => ['nullable', 'integer', 'min:0'],
-            'size'        => ['nullable', 'string', 'max:50'],
-            'size_stocks' => ['nullable', 'array'],
-            'size_stocks.*' => ['integer', 'min:0'],
-        ]);
+        $validated = app(UpdateStockRequest::class)->validated();
 
         $sizeStocks = $validated['size_stocks'] ?? null;
-        if (is_array($sizeStocks) && !empty($sizeStocks)) {
-            $allowed = $this->allowedShoeSizes();
+        if (is_array($sizeStocks) && $sizeStocks !== []) {
             $normalized = [];
             foreach ($sizeStocks as $rawSize => $qty) {
                 $norm = $this->normalizeSizeKey((string) $rawSize);
-                if (! in_array($norm, $allowed, true) || isset($normalized[$norm])) {
-                    throw ValidationException::withMessages([
-                        'size_stocks' => 'Invalid or duplicate shoe size. Allowed sizes are US 5 through US 15.',
-                    ]);
-                }
                 $normalized[$norm] = (int) $qty;
             }
             $validated['size_stocks'] = $normalized;
@@ -215,21 +194,18 @@ class StockController extends CrudResourceController
 
         $stock = Stock::findOrFail($id);
 
-        // Compute final quantity: if size_stocks provided, sum them; else use quantity input (or keep existing)
         $sizeStocks = $validated['size_stocks'] ?? null;
-        $hasSizeContext = is_array($sizeStocks) && !empty($sizeStocks);
+        $hasSizeContext = is_array($sizeStocks) && $sizeStocks !== [];
         $finalQuantity = $hasSizeContext
             ? array_sum(array_map('intval', $sizeStocks))
             : max(0, (int) ($validated['quantity'] ?? $stock->quantity));
 
-        // Merge computed quantity into validated for adjustStock
         $validated['quantity'] = $finalQuantity;
 
         DB::transaction(function () use ($stock, $validated) {
             $this->adjustStock($stock->product_id, $validated, true);
         });
 
-        // Flush cache so customer storefront & dashboard see updated quantities immediately
         Cache::flush();
 
         return redirect()->route('stocks.index')->with('success', 'Stock record updated.');
@@ -253,17 +229,11 @@ class StockController extends CrudResourceController
             $stock->delete();
         }
 
-        // Flush cache so customer storefront & dashboard see updated quantities immediately
         Cache::flush();
 
         return redirect()->route('stocks.index')->with('success', 'Stock record deleted.');
     }
 
-    /**
-     * Atomically apply a stock adjustment to a product's per-size stock and its
-     * total stock quantity, then record a Stock-In movement log when a size
-     * context was provided.
-     */
     private function adjustStock(int $productId, array $validated, bool $replace = false): void
     {
         $qty = (int) ($validated['quantity'] ?? 0);
@@ -275,12 +245,9 @@ class StockController extends CrudResourceController
         $current = is_array($product->size_stocks) ? $this->normalizeSizeStocks($product->size_stocks) : [];
         $oldTotal = array_sum(array_map('intval', $current));
         $changeQty = 0;
-
-        // Track per-size deltas for the movement log summary
         $sizeDeltas = [];
 
         if ($hasSizeContext) {
-            // When replacing with an explicit size_stocks array, start fresh to remove sizes not in the new payload
             if ($replace && is_array($sizeMap)) {
                 $current = [];
             }
@@ -303,7 +270,7 @@ class StockController extends CrudResourceController
                     }
                 }
             } else {
-                $normSize = $this->normalizeSizeKey($size);
+                $normSize = $this->normalizeSizeKey((string) $size);
                 $newQty = $qty;
                 $oldQty = (int) ($current[$normSize] ?? 0);
                 if ($replace) {
@@ -335,7 +302,6 @@ class StockController extends CrudResourceController
         if ($hasSizeContext) {
             $loggedChange = $replace ? max(0, $total - $oldTotal) : $changeQty;
             if ($loggedChange > 0) {
-                // Build size summary from tracked deltas (or fallback to single size)
                 $sizeSummary = $this->buildSizeSummary(
                     $sizeMap,
                     $size,
@@ -348,32 +314,12 @@ class StockController extends CrudResourceController
         }
     }
 
-    private function allowedShoeSizes(): array
-    {
-        return [
-            'US 5', 'US 5.5', 'US 6', 'US 6.5', 'US 7', 'US 7.5', 'US 8', 'US 8.5',
-            'US 9', 'US 9.5', 'US 10', 'US 10.5', 'US 11', 'US 11.5', 'US 12',
-            'US 12.5', 'US 13', 'US 14', 'US 15',
-        ];
-    }
-
     private function normalizeSizeKey(string $size): string
     {
-        $trimmed = trim($size);
-        // Remove duplicate "US " prefixes (case-insensitive), keep exactly one "US "
-        $normalized = preg_replace('/^(US\s*)+/i', 'US ', $trimmed);
-        // Ensure single space after US
-        $normalized = preg_replace('/^US\s+/', 'US ', $normalized);
-
-        // Normalize a bare numeric size (e.g. "6.5") to "US 6.5"
-        if (! str_starts_with($normalized, 'US ') && ctype_digit(str_replace('.', '', $normalized))) {
-            $normalized = 'US ' . $normalized;
-        }
-
-        return $normalized;
+        return UpdateStockRequest::normalizeSizeKey($size);
     }
 
-    private function normalizeSizeStocks($sizeStocks): array
+    private function normalizeSizeStocks(mixed $sizeStocks): array
     {
         $normalized = [];
         foreach ((array) $sizeStocks as $size => $qty) {
@@ -383,10 +329,6 @@ class StockController extends CrudResourceController
         return $normalized;
     }
 
-    /**
-     * Build a human-readable size summary for StockMovement logging.
-     * e.g. "US 7 (+20), US 8 (+30)" or "US 7" for single size.
-     */
     private function buildSizeSummary(
         ?array $sizeMap,
         ?string $singleSize,
@@ -410,11 +352,8 @@ class StockController extends CrudResourceController
                     } else {
                         $summaryParts[] = $normSize;
                     }
-                } else {
-                    // Incremental: log the added quantity
-                    if ($newQty > 0) {
-                        $summaryParts[] = "{$normSize} (+{$newQty})";
-                    }
+                } elseif ($newQty > 0) {
+                    $summaryParts[] = "{$normSize} (+{$newQty})";
                 }
             }
         } elseif ($singleSize !== null) {
@@ -426,13 +365,9 @@ class StockController extends CrudResourceController
             }
         }
 
-        return $summaryParts ? implode(', ', $summaryParts) : null;
+        return $summaryParts !== [] ? implode(', ', $summaryParts) : null;
     }
 
-    /**
-     * Record a Stock-In movement as PRE-APPROVED (since stock was already adjusted directly).
-     * This prevents double-counting when the approval queue is processed later.
-     */
     private function recordStockInMovement(int $productId, int $quantityChange, ?string $sizeSummary): void
     {
         $stockInType = MovementType::where('movement_status', 'stock in')->first();
@@ -440,19 +375,20 @@ class StockController extends CrudResourceController
             return;
         }
 
+        $userId = Auth::id();
+
         $movementData = [
             'product_id'      => $productId,
             'movement_id'     => $stockInType->id,
             'quantity_change' => $quantityChange,
-            'user_id'         => auth()->id(),
+            'user_id'         => $userId,
         ];
 
-        // Mark as approved immediately so it never enters the pending approval queue
         if (Schema::hasColumn('stock_movements', 'status')) {
             $movementData['status'] = 'approved';
         }
         if (Schema::hasColumn('stock_movements', 'approved_by')) {
-            $movementData['approved_by'] = auth()->id();
+            $movementData['approved_by'] = $userId;
         }
         if (Schema::hasColumn('stock_movements', 'approved_at')) {
             $movementData['approved_at'] = now();
@@ -460,18 +396,16 @@ class StockController extends CrudResourceController
 
         $movement = StockMovement::create($movementData);
 
-        // Create an approved StockLog so the approval action finds no pending log
         $logData = [
-            'user_id'            => auth()->id(),
-            'stock_movement_id'  => $movement->id,
-            'status'             => 'approved',
+            'user_id'           => $userId,
+            'stock_movement_id' => $movement->id,
+            'status'            => 'approved',
         ];
         if (Schema::hasColumn('stock_logs', 'approved_by')) {
-            $logData['approved_by'] = auth()->id();
+            $logData['approved_by'] = $userId;
         }
         StockLog::create($logData);
 
-        // Store size summary if column exists
         if (Schema::hasColumn('stock_movements', 'size')) {
             $movement->size = $sizeSummary;
             $movement->save();

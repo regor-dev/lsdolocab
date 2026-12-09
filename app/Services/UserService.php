@@ -22,7 +22,7 @@ class UserService
             $sanitized['img'] = $data['img'];
         }
 
-        foreach (['name', 'address', 'phone', 'cellphone_number', 'gender', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'] as $field) {
+        foreach (['name', 'address', 'phone', 'cellphone_number', 'gender', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method'] as $field) {
             if (array_key_exists($field, $data)) {
                 $sanitized[$field] = is_string($data[$field]) && $data[$field] !== ''
                     ? trim(strip_tags($data[$field]))
@@ -131,7 +131,6 @@ class UserService
                 'billing_postal_code' => $data['billing_postal_code'] ?? null,
                 'billing_country' => $data['billing_country'] ?? null,
                 'payment_method' => $data['payment_method'] ?? null,
-                'payment_reference' => $data['payment_reference'] ?? null,
             ]);
 
             if (! empty($data['role_id'])) {
@@ -263,7 +262,7 @@ class UserService
         return DB::transaction(function () use ($user, $data) {
             $updateData = [];
 
-            foreach (['name', 'email', 'address', 'img', 'phone', 'gender', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method', 'payment_reference'] as $field) {
+            foreach (['name', 'email', 'address', 'img', 'phone', 'gender', 'billing_name', 'billing_address', 'billing_city', 'billing_postal_code', 'billing_country', 'payment_method'] as $field) {
                 if (array_key_exists($field, $data)) {
                     $updateData[$field] = $data[$field];
                 }

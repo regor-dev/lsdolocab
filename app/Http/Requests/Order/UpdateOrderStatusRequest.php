@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Order;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -10,7 +9,16 @@ class UpdateOrderStatusRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user() !== null;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('status') && is_string($this->input('status'))) {
+            $this->merge([
+                'status' => trim(strip_tags($this->input('status'))),
+            ]);
+        }
     }
 
     public function rules(): array

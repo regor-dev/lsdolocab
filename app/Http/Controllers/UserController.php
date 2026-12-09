@@ -13,6 +13,7 @@ use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Illuminate\Filesystem\FilesystemAdapter;
 
 class UserController extends Controller
 {
@@ -59,9 +60,12 @@ class UserController extends Controller
         }
 
         // Disk path format (stored via ImageOptimizationService)
-        if ($user->img && Storage::disk('public')->exists($user->img)) {
-            $file = Storage::disk('public')->get($user->img);
-            $mimeType = Storage::disk('public')->mimeType($user->img);
+     /** @var FilesystemAdapter $disk */
+        $disk = Storage::disk('public');
+
+        if ($user->img && $disk->exists($user->img)) {
+            $file = $disk->get($user->img);
+            $mimeType = $disk->mimeType($user->img);
 
             $response = response($file, 200, [
                 'Content-Type' => $mimeType,
