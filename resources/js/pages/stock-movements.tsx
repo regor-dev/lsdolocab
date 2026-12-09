@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Search, X } from 'lucide-react';
-import type { SharedData } from '@/types';
+import type { SharedData, User } from '@/types';
 
 type StockMovement = {
   id: number;
@@ -44,22 +44,12 @@ const statusColors: Record<string, string> = {
   rejected: 'bg-rose-100 text-rose-800',
 };
 
-type Role = {
-  id: number;
-  name: string | null;
-  role_name: string | null;
-};
+const isAdmin = (user: User | null | undefined) =>
+  user?.roles?.some((r) => r.role_name === 'Admin' || r.name === 'Admin');
 
-type AuthUser = {
-  roles?: Role[] | null;
-} | null | undefined;
-
-const isAdmin = (user: AuthUser) =>
-  user?.roles?.some((r: Role) => r.name === 'Admin' || r.role_name === 'Admin');
-
-const isStaffOrAdmin = (user: AuthUser) =>
+const isStaffOrAdmin = (user: User | null | undefined) =>
   user?.roles?.some(
-    (r: Role) => r.role_name === 'Staff' || r.role_name === 'Admin' || r.name === 'Staff' || r.name === 'Admin',
+    (r) => r.role_name === 'Staff' || r.role_name === 'Admin' || r.name === 'Staff' || r.name === 'Admin',
   );
 
 export default function StockMovementsPage() {
@@ -124,7 +114,7 @@ export default function StockMovementsPage() {
 
   const handleApprove = (id: number) => {
     if (!confirm('Approve this stock movement?')) return;
-    router.post(route('stockmovement.approve', id), {
+    router.post(route('stockmovement.approve', id), {}, {
       preserveScroll: true,
       onSuccess: () => router.reload(),
       onError: () => {},
@@ -133,7 +123,7 @@ export default function StockMovementsPage() {
 
   const handleReject = (id: number) => {
     if (!confirm('Reject this stock movement?')) return;
-    router.post(route('stockmovement.reject', id), {
+    router.post(route('stockmovement.reject', id), {}, {
       preserveScroll: true,
       onSuccess: () => router.reload(),
       onError: () => {},

@@ -18,7 +18,7 @@ export interface BrandOption {
 
 const US_SHOE_SIZES = [7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 12] as const;
 
-interface ProductFormData {
+type ProductFormData = {
     name: string;
     brand_id: string;
     product_var_id: string;
@@ -26,7 +26,7 @@ interface ProductFormData {
     image: File | null;
     image_url: string;
     size_stocks: Record<string, string>;
-}
+};
 
 interface ProductCreateProps {
     brands: BrandOption[];

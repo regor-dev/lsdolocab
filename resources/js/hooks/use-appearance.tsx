@@ -14,14 +14,14 @@ export function initializeTheme() {
 export function useAppearance() {
     const [appearance, setAppearance] = useState<Appearance>('dark');
 
-    const updateAppearance = () => {
-        setAppearance('dark');
-        localStorage.setItem('appearance', 'dark');
+    const updateAppearance = (value: Appearance) => {
+        setAppearance(value);
+        localStorage.setItem('appearance', value);
         applyTheme();
     };
 
     useEffect(() => {
-        updateAppearance();
+        updateAppearance('dark');
     }, []);
 
     return { appearance, updateAppearance };

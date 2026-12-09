@@ -8,13 +8,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatCellphone } from '@/utils/cellphone';
 
+
 interface ProfileUser {
     name: string;
     email: string;
-    cellphone_number: string | null | undefined;
-    address: string | null | undefined;
-    latitude: number | string | null | undefined;
-    longitude: number | string | null | undefined;
+    cellphone_number?: string | null;
+    address?: string | null;
+    latitude?: number | string | null;
+    longitude?: number | string | null;
 }
 
 // AddressPicker now stores the saved address as structured JSON:
